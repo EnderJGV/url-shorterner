@@ -13,7 +13,7 @@ SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 
 def create(client, code, **fields):
     response = client.post(
-        "/links", json={"original_url": "https://example.com", "custom_alias": code, **fields}
+        "/api/links", json={"original_url": "https://example.com", "custom_alias": code, **fields}
     )
     assert response.status_code == 201
 
@@ -32,17 +32,17 @@ def now():
 
 
 def test_lists_all_links_newest_first(client):
-    assert client.get("/links").json() == []
+    assert client.get("/api/links").json() == []
     create(client, "velho", max_clicks=1)
     create(client, "novo")
     add_clicks("velho", now())
 
-    links = client.get("/links").json()
+    links = client.get("/api/links").json()
     assert [(link["code"], link["clicks"], link["status"]) for link in links] == [
         ("novo", 0, "active"),
         ("velho", 1, "expired"),
     ]
-    assert links[1] == client.get("/links/velho").json()
+    assert links[1] == client.get("/api/links/velho").json()
 
 
 def test_link_stats_only_count_that_link_and_period(client):
@@ -51,11 +51,11 @@ def test_link_stats_only_count_that_link_and_period(client):
     add_clicks("primeiro", now(), now(), now() - timedelta(days=40))
     add_clicks("dois", now())
 
-    stats = client.get("/links/primeiro/stats", params={"days": 7}).json()
+    stats = client.get("/api/links/primeiro/stats", params={"days": 7}).json()
     assert (stats["total"], stats["period_total"]) == (3, 2)
     assert len(stats["by_day"]) == 7
     assert [day["clicks"] for day in stats["by_day"]] == [0, 0, 0, 0, 0, 0, 2]
-    assert client.get("/links/primeiro/stats", params={"days": 90}).json()["period_total"] == 3
+    assert client.get("/api/links/primeiro/stats", params={"days": 90}).json()["period_total"] == 3
 
 
 def test_days_follow_the_timezone(client):
@@ -66,7 +66,7 @@ def test_days_follow_the_timezone(client):
     add_clicks("fuso", moment)
 
     def day_of_click(tz):
-        days = client.get("/links/fuso/stats", params={"days": 7, "tz": tz}).json()["by_day"]
+        days = client.get("/api/links/fuso/stats", params={"days": 7, "tz": tz}).json()["by_day"]
         return [day["date"] for day in days if day["clicks"]]
 
     assert day_of_click("America/Sao_Paulo") == [moment.date().isoformat()]
@@ -91,7 +91,7 @@ def test_days_follow_the_timezone(client):
 def test_detects_device(client, user_agent, device):
     create(client, "agente")
     add_clicks("agente", now(), user_agent=user_agent)
-    assert client.get("/links/agente/stats").json()["devices"] == [{"device": device, "clicks": 1}]
+    assert client.get("/api/links/agente/stats").json()["devices"] == [{"device": device, "clicks": 1}]
 
 
 def test_overview_sums_all_links(client):
@@ -113,9 +113,9 @@ def test_overview_sums_all_links(client):
 @pytest.mark.parametrize("params", [{"days": 5}, {"days": "abc"}, {"tz": "Marte/Base"}, {"tz": "../etc"}, {"tz": ""}])
 def test_invalid_filters_return_422(client, params):
     create(client, "filtro")
-    assert client.get("/links/filtro/stats", params=params).status_code == 422
+    assert client.get("/api/links/filtro/stats", params=params).status_code == 422
     assert client.get("/api/stats", params=params).status_code == 422
 
 
 def test_stats_of_unknown_link_return_404(client):
-    assert client.get("/links/nada/stats").status_code == 404
+    assert client.get("/api/links/nada/stats").status_code == 404

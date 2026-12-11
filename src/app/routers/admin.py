@@ -1,0 +1,104 @@
+"""Rotas do painel: criar, consultar, editar, pausar e excluir links, e ver os acessos."""
+from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BeforeValidator
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app import models, schemas, stats, utils
+from app.database import get_db
+from app.services import count_clicks, get_all_details, get_link_or_404, to_details
+
+router = APIRouter(prefix="/api", tags=["Painel"])
+
+
+def parse_timezone(
+    tz: Annotated[str, Query(description="Fuso que define em que dia cada acesso é contado")] = "UTC",
+) -> ZoneInfo:
+    try:
+        return ZoneInfo(tz)
+    except (KeyError, ValueError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Fuso horário inválido"
+        )
+
+
+# O Literal sozinho não aceita o texto que vem na URL
+Days = Annotated[
+    Literal[7, 30, 90], BeforeValidator(int), Query(description="Período em dias, contando hoje")
+]
+
+
+@router.post("/links", response_model=schemas.LinkResponse, status_code=status.HTTP_201_CREATED)
+def create_link(payload: schemas.LinkCreate, db: Session = Depends(get_db)):
+    link = models.Link(
+        code=payload.custom_alias or utils.generate_short_code(),
+        original_url=str(payload.original_url),
+        expires_at=payload.expires_at,
+        max_clicks=payload.max_clicks,
+    )
+    db.add(link)
+    try:
+        db.commit()
+    except IntegrityError:
+        # O índice único de links.code evita duplicatas mesmo com requisições simultâneas
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Código já está em uso")
+
+    db.refresh(link)
+    return link
+
+
+@router.get("/links", response_model=list[schemas.LinkDetails])
+def list_links(db: Session = Depends(get_db)):
+    """Lista todos os links cadastrados, do mais novo para o mais antigo."""
+    return get_all_details(db)
+
+
+@router.get("/links/{code}", response_model=schemas.LinkDetails)
+def get_link(code: str, db: Session = Depends(get_db)):
+    """Mostra o estado do link sem contar como acesso."""
+    link = get_link_or_404(code, db)
+    return to_details(link, count_clicks(link, db))
+
+
+@router.patch("/links/{code}", response_model=schemas.LinkDetails)
+def update_link(code: str, payload: schemas.LinkUpdate, db: Session = Depends(get_db)):
+    """Altera só os campos enviados. Com `is_active: false`, o link fica pausado."""
+    link = get_link_or_404(code, db)
+    changes = payload.model_dump(exclude_unset=True)
+    if "original_url" in changes:
+        changes["original_url"] = str(changes["original_url"])
+    for field, value in changes.items():
+        setattr(link, field, value)
+    db.commit()
+    return to_details(link, count_clicks(link, db))
+
+
+@router.delete("/links/{code}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_link(code: str, db: Session = Depends(get_db)):
+    """Exclui o link e todos os acessos dele. Não dá para desfazer."""
+    db.delete(get_link_or_404(code, db))
+    db.commit()
+
+
+@router.get("/links/{code}/stats", response_model=schemas.Stats)
+def get_link_stats(
+    code: str, days: Days = 30, tz: ZoneInfo = Depends(parse_timezone), db: Session = Depends(get_db)
+):
+    """Acessos de um link por dia e por aparelho."""
+    return stats.get_stats(db, days, tz, get_link_or_404(code, db).id)
+
+
+@router.get("/stats", response_model=schemas.Overview)
+def get_overview(days: Days = 30, tz: ZoneInfo = Depends(parse_timezone), db: Session = Depends(get_db)):
+    """Acessos de todos os links somados, para o dashboard."""
+    links = get_all_details(db)
+    return schemas.Overview(
+        **stats.get_stats(db, days, tz),
+        links_total=len(links),
+        links_active=sum(link.status == "active" for link in links),
+        top_links=stats.get_top_links(db, days, tz),
+    )

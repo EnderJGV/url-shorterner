@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { listLinks, type Link, type LinkDetails } from '../api/links'
@@ -7,17 +7,19 @@ import { LinkList } from '../components/LinkList'
 import { LinkResult } from '../components/LinkResult'
 import { Segmented } from '../components/Segmented'
 import { QueryView } from '../components/StatsView'
+import { useRefreshLinks } from '../hooks/useRefreshLinks'
 
 type Filter = 'all' | LinkDetails['status']
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'Todos' },
   { value: 'active', label: 'Ativos' },
+  { value: 'paused', label: 'Pausados' },
   { value: 'expired', label: 'Expirados' },
 ]
 
 export function LinksPage() {
-  const queryClient = useQueryClient()
+  const refresh = useRefreshLinks()
   const links = useQuery({ queryKey: ['links'], queryFn: ({ signal }) => listLinks(signal) })
   const [formOpen, setFormOpen] = useState(false)
   const [created, setCreated] = useState<Link | null>(null)
@@ -26,8 +28,7 @@ export function LinksPage() {
 
   const onCreated = (link: Link) => {
     setCreated(link)
-    void queryClient.invalidateQueries({ queryKey: ['links'] })
-    void queryClient.invalidateQueries({ queryKey: ['overview'] })
+    refresh()
   }
 
   const toggleForm = () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyForm, linkFormSchema, toPayload } from '../schemas/link'
+import { createLinkFormSchema, emptyForm, linkFormSchema, toChanges, toFormValues, toPayload } from '../schemas/link'
 
 const check = (values: Partial<typeof emptyForm>) =>
   linkFormSchema.safeParse({ ...emptyForm, original_url: 'https://exemplo.com', ...values }).success
@@ -38,5 +38,34 @@ describe('toPayload', () => {
     const payload = toPayload(values)
     expect(payload.expires_at).toBe(new Date('2099-01-01T10:00').toISOString())
     expect(payload.max_clicks).toBe(3)
+  })
+})
+
+describe('edição', () => {
+  const link = {
+    code: 'promo',
+    original_url: 'https://exemplo.com/',
+    expires_at: '2020-01-01T12:34:56Z',
+    max_clicks: 5,
+    is_active: true,
+  }
+  const initial = toFormValues(link)
+
+  it('não envia nada quando nada muda, mesmo com segundos na data', () => {
+    expect(new Date(initial.expires_at).toISOString()).toBe('2020-01-01T12:34:00.000Z')
+    expect(toChanges(initial, initial)).toEqual({})
+  })
+
+  it('campo vazio remove o limite', () => {
+    expect(toChanges({ ...initial, expires_at: '', max_clicks: '' }, initial)).toEqual({
+      expires_at: null,
+      max_clicks: null,
+    })
+  })
+
+  it('aceita a data vencida que já estava no link, mas não outra', () => {
+    const schema = createLinkFormSchema(initial.expires_at)
+    expect(schema.safeParse(initial).success).toBe(true)
+    expect(schema.safeParse({ ...initial, expires_at: '2021-01-01T00:00' }).success).toBe(false)
   })
 })

@@ -1,33 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { ChevronDown, LoaderCircle } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { ApiError, createLink, type Link, type LinkField } from '../api/links'
 import { displayUrl, shortUrl } from '../config'
 import { emptyForm, linkFormSchema, toPayload, type LinkFormValues } from '../schemas/link'
-
-interface FieldProps {
-  id: string
-  label: string
-  hint: string
-  error?: string
-  children: ReactNode
-}
-
-function Field({ id, label, hint, error, children }: FieldProps) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
-      {children}
-      <p id={`${id}-note`} className={`text-sm ${error ? 'text-danger' : 'text-muted'}`}>
-        {error ?? hint}
-      </p>
-    </div>
-  )
-}
+import { Field } from './Field'
 
 export function LinkForm({ onCreated }: { onCreated: (link: Link) => void }) {
   const [showOptions, setShowOptions] = useState(false)

@@ -11,7 +11,7 @@ export interface Link {
 export interface LinkDetails extends Link {
   created_at: string
   clicks: number
-  status: 'active' | 'expired'
+  status: 'active' | 'paused' | 'expired'
 }
 
 export interface CreateLinkPayload {
@@ -19,6 +19,14 @@ export interface CreateLinkPayload {
   custom_alias?: string
   expires_at?: string
   max_clicks?: number
+}
+
+/** Só os campos enviados mudam. `null` remove o limite. */
+export interface LinkChanges {
+  original_url?: string
+  expires_at?: string | null
+  max_clicks?: number | null
+  is_active?: boolean
 }
 
 export type LinkField = keyof CreateLinkPayload
@@ -72,20 +80,31 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (init?.signal?.aborted) throw cause
     throw new ApiError(OFFLINE, 0)
   }
+  if (response.status === 204) return undefined as T
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok || body === null) throw toApiError(response.status, body)
   return body as T
 }
 
 export const createLink = (payload: CreateLinkPayload) =>
-  request<Link>('/links', {
+  request<Link>('/api/links', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
 
 export const getLink = (code: string, signal?: AbortSignal) =>
-  request<LinkDetails>(`/links/${encodeURIComponent(code)}`, { signal })
+  request<LinkDetails>(`/api/links/${encodeURIComponent(code)}`, { signal })
+
+export const updateLink = (code: string, changes: LinkChanges) =>
+  request<LinkDetails>(`/api/links/${encodeURIComponent(code)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  })
+
+export const deleteLink = (code: string) =>
+  request<void>(`/api/links/${encodeURIComponent(code)}`, { method: 'DELETE' })
 
 export type StatsDays = 7 | 30 | 90
 export type Device = 'mobile' | 'tablet' | 'desktop' | 'bot' | 'unknown'
@@ -104,7 +123,7 @@ export interface Overview extends Stats {
   top_links: { code: string; original_url: string; clicks: number }[]
 }
 
-export const listLinks = (signal?: AbortSignal) => request<LinkDetails[]>('/links', { signal })
+export const listLinks = (signal?: AbortSignal) => request<LinkDetails[]>('/api/links', { signal })
 
 const statsQuery = (days: StatsDays) => {
   // O fuso define em que dia cada acesso é contado
@@ -113,7 +132,7 @@ const statsQuery = (days: StatsDays) => {
 }
 
 export const getLinkStats = (code: string, days: StatsDays, signal?: AbortSignal) =>
-  request<Stats>(`/links/${encodeURIComponent(code)}/stats?${statsQuery(days)}`, { signal })
+  request<Stats>(`/api/links/${encodeURIComponent(code)}/stats?${statsQuery(days)}`, { signal })
 
 export const getOverview = (days: StatsDays, signal?: AbortSignal) =>
   request<Overview>(`/api/stats?${statsQuery(days)}`, { signal })

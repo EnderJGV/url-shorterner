@@ -1,9 +1,10 @@
-import { ChartColumn, ExternalLink } from 'lucide-react'
+import { ChartColumn } from 'lucide-react'
 import type { LinkDetails } from '../api/links'
 import { displayUrl, shortUrl } from '../config'
 import { formatDateTime } from '../format'
 import { routes } from '../hooks/useHashRoute'
 import { CopyButton } from './CopyButton'
+import { LinkActions } from './LinkActions'
 import { LinkStatus } from './LinkStatus'
 import { QrButton } from './QrButton'
 
@@ -58,16 +59,7 @@ export function LinkList({ links }: { links: LinkDetails[] }) {
                 </a>
                 <CopyButton text={url} iconOnly />
                 <QrButton code={link.code} iconOnly />
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="Abrir (conta como acesso)"
-                  aria-label={`Abrir ${link.code} (conta como acesso)`}
-                  className="btn-icon"
-                >
-                  <ExternalLink size={16} aria-hidden />
-                </a>
+                <LinkActions link={link} iconOnly />
               </div>
             </div>
           </li>

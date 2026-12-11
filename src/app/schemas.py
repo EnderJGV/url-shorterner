@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, HttpUrl, field_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, HttpUrl, field_validator
 
 MAX_URL_LENGTH = 2048  # mesmo tamanho da coluna links.original_url
 # Rotas do FastAPI e nomes que a aplicação pode vir a usar
@@ -10,13 +10,30 @@ RESERVED_ALIASES = {
 }
 
 
+def _must_fit_column(value: HttpUrl) -> HttpUrl:
+    if len(str(value)) > MAX_URL_LENGTH:
+        raise ValueError(f"original_url deve ter no máximo {MAX_URL_LENGTH} caracteres")
+    return value
+
+
+def _must_be_future(value: datetime) -> datetime:
+    if value <= datetime.now(timezone.utc):
+        raise ValueError("expires_at deve ser uma data futura")
+    return value
+
+
+OriginalUrl = Annotated[HttpUrl, AfterValidator(_must_fit_column)]
+FutureDate = Annotated[AwareDatetime, AfterValidator(_must_be_future)]
+MaxClicks = Annotated[int, Field(gt=0, le=2_147_483_647)]  # limite do INTEGER
+
+
 class LinkCreate(BaseModel):
-    original_url: HttpUrl
+    original_url: OriginalUrl
     custom_alias: str | None = Field(
         default=None, min_length=3, max_length=20, pattern="^[a-zA-Z0-9_-]+$"
     )
-    expires_at: AwareDatetime | None = None
-    max_clicks: int | None = Field(default=None, gt=0, le=2_147_483_647)  # limite do INTEGER
+    expires_at: FutureDate | None = None
+    max_clicks: MaxClicks | None = None
 
     # Exemplo fixo para o Swagger não preencher expires_at com a hora atual
     model_config = {
@@ -25,13 +42,6 @@ class LinkCreate(BaseModel):
         }
     }
 
-    @field_validator("original_url")
-    @classmethod
-    def original_url_must_fit_column(cls, value: HttpUrl) -> HttpUrl:
-        if len(str(value)) > MAX_URL_LENGTH:
-            raise ValueError(f"original_url deve ter no máximo {MAX_URL_LENGTH} caracteres")
-        return value
-
     @field_validator("custom_alias")
     @classmethod
     def custom_alias_must_not_be_reserved(cls, value: str | None) -> str | None:
@@ -39,12 +49,23 @@ class LinkCreate(BaseModel):
             raise ValueError("Esse nome é reservado. Escolha outro.")
         return value
 
-    @field_validator("expires_at")
-    @classmethod
-    def expires_at_must_be_future(cls, value: datetime | None) -> datetime | None:
-        if value is not None and value <= datetime.now(timezone.utc):
-            raise ValueError("expires_at deve ser uma data futura")
-        return value
+
+class LinkUpdate(BaseModel):
+    """Só os campos enviados mudam. `null` remove a data ou o limite de cliques.
+
+    O código não pode ser trocado: links já compartilhados e QR codes impressos parariam de funcionar.
+    """
+
+    # Sem None no tipo: estes campos podem faltar, mas não podem ser apagados
+    original_url: OriginalUrl = None
+    is_active: bool = None
+    expires_at: FutureDate | None = None
+    max_clicks: MaxClicks | None = None
+
+    model_config = {
+        "extra": "forbid",
+        "json_schema_extra": {"examples": [{"original_url": "https://example.com/nova-pagina"}]},
+    }
 
 
 class LinkResponse(BaseModel):
@@ -60,7 +81,7 @@ class LinkResponse(BaseModel):
 class LinkDetails(LinkResponse):
     created_at: datetime
     clicks: int
-    status: Literal["active", "expired"]
+    status: Literal["active", "paused", "expired"]
 
 
 class DayClicks(BaseModel):

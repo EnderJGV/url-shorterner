@@ -10,6 +10,7 @@
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.1-D71F00?logo=sqlalchemy&logoColor=white)](https://www.sqlalchemy.org/)
 [![React](https://img.shields.io/badge/React-19-087EA4?logo=react&logoColor=white)](https://react.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-0E7490?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![CI](https://github.com/EnderJGV/url-shorterner/actions/workflows/ci.yml/badge.svg)](https://github.com/EnderJGV/url-shorterner/actions/workflows/ci.yml)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
 
 [Como iniciar](#como-iniciar) •
@@ -35,7 +36,8 @@
 - **Registro de acessos:** data e user agent de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
 - **Validação na entrada:** URLs inválidas, datas passadas e aliases reservados são recusados com mensagens claras.
 - **Dashboard:** acessos por dia, links mais acessados e aparelhos, nos últimos 7, 30 ou 90 dias.
-- **Gestão de links:** criar, buscar, filtrar por status, copiar, gerar QR code e ver os acessos de cada link.
+- **Gestão de links:** criar, editar, pausar, excluir, buscar, copiar e gerar QR code.
+- **Destino editável:** troque a URL original sem mudar o link curto nem o QR code já impresso.
 - **Interface web:** tema claro e escuro, pronta para celular.
 - **Documentação interativa:** Swagger UI e ReDoc gerados a partir do código.
 
@@ -78,7 +80,7 @@ cp .env.example .env
 docker compose up -d --wait
 ```
 
-Na primeira vez, o banco é criado com as credenciais do `.env` e as tabelas de [`db/init.sql`](db/init.sql).
+Na primeira vez, o banco é criado com as credenciais do `.env`. As tabelas são criadas pela API, no próximo passo.
 
 **4. Instale as dependências e inicie a API**
 
@@ -86,6 +88,8 @@ Na primeira vez, o banco é criado com as credenciais do `.env` e as tabelas de 
 uv sync
 uv run fastapi dev src/app/main.py
 ```
+
+Ao iniciar, a API aplica as [migrações](#migrações) que faltarem.
 
 **5. Em outro terminal, inicie a interface web**
 
@@ -125,21 +129,34 @@ cd frontend && npm test        # interface
 
 Os testes da API criam e usam um banco separado, `<DB_NAME>_test`, sem tocar nos seus dados.
 
+### Migrações
+
+As tabelas são versionadas com [Alembic](https://alembic.sqlalchemy.org/). Depois de mudar `src/app/models.py`:
+
+```bash
+uv run alembic revision --autogenerate --rev-id 0003 -m "o que mudou"
+```
+
+Revise o arquivo criado em `migrations/versions/`. Ele é aplicado quando a API inicia ou com `uv run alembic upgrade head`.
+Antes de migrar um banco com dados importantes, faça uma cópia com `pg_dump`.
+
 ## API
 
 | Método | Rota | Descrição |
 |---|---|---|
-| `POST` | `/links` | Cria um link curto |
-| `GET` | `/links` | Lista todos os links, do mais novo para o mais antigo |
-| `GET` | `/links/{code}` | Mostra o status e os cliques, sem contar como acesso |
-| `GET` | `/links/{code}/stats` | Acessos de um link por dia e por aparelho |
+| `POST` | `/api/links` | Cria um link curto |
+| `GET` | `/api/links` | Lista todos os links, do mais novo para o mais antigo |
+| `GET` | `/api/links/{code}` | Mostra o status e os cliques, sem contar como acesso |
+| `PATCH` | `/api/links/{code}` | Edita, pausa ou reativa um link |
+| `DELETE` | `/api/links/{code}` | Exclui o link e os acessos dele |
+| `GET` | `/api/links/{code}/stats` | Acessos de um link por dia e por aparelho |
 | `GET` | `/api/stats` | Acessos de todos os links somados, com os mais acessados |
 | `GET` | `/{code}` | Redireciona para a URL original |
 
 ### Criar um link
 
 ```bash
-curl -X POST http://127.0.0.1:8000/links \
+curl -X POST http://127.0.0.1:8000/api/links \
   -H "Content-Type: application/json" \
   -d '{"original_url": "https://example.com", "custom_alias": "meu-link", "max_clicks": 5}'
 ```
@@ -148,7 +165,7 @@ curl -X POST http://127.0.0.1:8000/links \
 <summary>No Windows (PowerShell)</summary>
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/links -Method Post -ContentType "application/json" `
+Invoke-RestMethod http://127.0.0.1:8000/api/links -Method Post -ContentType "application/json" `
   -Body '{"original_url": "https://example.com", "custom_alias": "meu-link", "max_clicks": 5}'
 ```
 
@@ -176,15 +193,27 @@ Resposta `201 Created`:
 ### Consultar um link
 
 ```bash
-curl http://127.0.0.1:8000/links/meu-link
+curl http://127.0.0.1:8000/api/links/meu-link
 ```
 
-A resposta traz os campos acima e também `created_at`, `clicks` e `status` (`active` ou `expired`).
+A resposta traz os campos acima e também `created_at`, `clicks` e `status` (`active`, `paused` ou `expired`).
+
+### Editar, pausar ou excluir
+
+```bash
+curl -X PATCH http://127.0.0.1:8000/api/links/meu-link   -H "Content-Type: application/json"   -d '{"original_url": "https://example.com/nova-pagina", "max_clicks": null}'
+
+curl -X DELETE http://127.0.0.1:8000/api/links/meu-link
+```
+
+No `PATCH`, só os campos enviados mudam: `original_url`, `expires_at`, `max_clicks` e `is_active` (`false` pausa o link).
+Use `null` para remover a data ou o limite. O código não pode ser trocado, para não quebrar links já compartilhados. A
+exclusão não pode ser desfeita.
 
 ### Consultar os acessos
 
 ```bash
-curl "http://127.0.0.1:8000/links/meu-link/stats?days=7&tz=America/Sao_Paulo"
+curl "http://127.0.0.1:8000/api/links/meu-link/stats?days=7&tz=America/Sao_Paulo"
 ```
 
 | Parâmetro | Regra | Padrão |
@@ -205,7 +234,7 @@ Abra <http://127.0.0.1:8000/meu-link> no navegador. A API responde com `307 Temp
 |---|---|
 | `404 Not Found` | O código não existe |
 | `409 Conflict` | O código já está em uso |
-| `410 Gone` | O link está inativo ou expirou por data ou cliques |
+| `410 Gone` | O link está pausado ou expirou por data ou cliques |
 | `422` | Dados inválidos, como data no passado ou sem fuso |
 
 ## Arquitetura
@@ -223,7 +252,7 @@ sequenceDiagram
     D-->>A: Link
     alt Código não existe
         A-->>U: 404 Not Found
-    else Inativo ou expirado
+    else Pausado ou expirado
         A-->>U: 410 Gone
     else Válido
         A-->>U: 307 para a URL original
@@ -257,8 +286,7 @@ erDiagram
 
 ```text
 .
-├── db/
-│   └── init.sql          # Criação das tabelas
+├── .github/workflows/    # Testes automáticos no GitHub
 ├── frontend/             # Interface web (React)
 │   └── src/
 │       ├── api/          # Chamadas à API
@@ -266,12 +294,15 @@ erDiagram
 │       ├── hooks/        # Rotas e tema
 │       ├── pages/        # Dashboard, links e acessos de um link
 │       └── schemas/      # Validação do formulário
+├── migrations/           # Versões do banco (Alembic)
 ├── src/app/              # API
 │   ├── config.py         # Leitura do .env
 │   ├── database.py       # Conexão e sessão do banco
-│   ├── main.py           # Rotas e regras de expiração
+│   ├── main.py           # Início da API e redirecionamento
 │   ├── models.py         # Tabelas (SQLAlchemy)
+│   ├── routers/admin.py  # Rotas do painel
 │   ├── schemas.py        # Entrada e saída da API (Pydantic)
+│   ├── services.py       # Status, expiração e registro de cliques
 │   ├── stats.py          # Consultas dos gráficos
 │   └── utils.py          # Geração de códigos
 ├── tests/                # Testes da API
@@ -293,10 +324,10 @@ erDiagram
 - [x] Interface web
 - [x] Testes automatizados
 - [x] Dashboard com gráficos de acessos
-- [ ] Integração contínua com GitHub Actions
-- [ ] Migrações de banco com Alembic
+- [x] Editar, pausar e excluir links
+- [x] Migrações de banco com Alembic
+- [x] Integração contínua com GitHub Actions
 - [ ] Região dos acessos
-- [ ] Edição e desativação de links pela API
 - [ ] Autenticação e limite de requisições
 - [ ] Cache de redirecionamentos
 - [ ] Imagem Docker da API e deploy
@@ -333,8 +364,7 @@ O banco não está rodando. Confira com `docker compose ps`.
 <details>
 <summary>Mudei os models e a tabela não mudou</summary>
 
-Altere `src/app/models.py` e `db/init.sql` juntos. O script só roda em um banco vazio: um banco que já existe precisa
-ser alterado à mão (`ALTER TABLE`) ou recriado com `docker compose down -v`, **que apaga os dados**.
+Falta criar a migração. Veja [Migrações](#migrações).
 
 </details>
 
