@@ -28,7 +28,6 @@ const stats: Stats = {
     { weekday: 5, hour: 14, clicks: 7 },
     { weekday: 1, hour: 9, clicks: 3 },
   ],
-  region_provider: 'dbip',
   last_access: '2026-12-11T15:00:00Z',
   by_day: [
     { date: '2026-12-09', clicks: 3 },
@@ -269,11 +268,6 @@ describe('Comparação, horários e avisos', () => {
     expect(screen.getByText('3,3 por dia')).toBeInTheDocument()
     const row = screen.getByRole('row', { name: /segunda/ })
     expect(within(row).getAllByRole('cell')[9]).toHaveTextContent('3')
-  })
-
-  it('mostra o crédito da base em uso', async () => {
-    setup('', { overview: () => json(200, { ...overview, region_provider: 'maxmind' }) })
-    expect(await screen.findByRole('link', { name: /MaxMind/ })).toHaveAttribute('href', 'https://www.maxmind.com')
   })
 
   it('ordena pelos mais acessados', async () => {

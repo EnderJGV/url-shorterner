@@ -119,7 +119,6 @@ export interface Stats {
   /** Só horários com acessos. weekday: 1 é segunda-feira. */
   by_hour: { weekday: number; hour: number; clicks: number }[]
   devices: { device: Device; clicks: number }[]
-  region_provider: 'dbip' | 'maxmind' | null
   // Nulo reúne os acessos sem aquela informação
   countries: { country: string | null; clicks: number }[]
   regions: { country: string | null; region: string | null; clicks: number }[]

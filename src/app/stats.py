@@ -5,7 +5,6 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Integer, case, extract, func, select
 from sqlalchemy.orm import Session
 
-from app.geo import get_provider
 from app.models import ClickLog, Link
 
 TOP_LINKS = 5
@@ -94,7 +93,6 @@ def get_stats(
         "by_day": by_day,
         "by_hour": top("weekday", "hour", limit=None),
         "devices": top("device"),
-        "region_provider": get_provider(),
         "countries": top("country"),
         "regions": top("country", "region"),
         "cities": top("country", "region", "city"),

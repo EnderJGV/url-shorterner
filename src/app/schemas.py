@@ -166,7 +166,6 @@ class Stats(BaseModel):
     by_day: list[DayClicks]
     by_hour: list[HourClicks] = Field(description="Só os horários com acessos")
     devices: list[DeviceClicks]
-    region_provider: Literal["dbip", "maxmind"] | None
     countries: list[CountryClicks]
     regions: list[RegionClicks]
     cities: list[CityClicks]
