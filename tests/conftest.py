@@ -27,6 +27,7 @@ with psycopg.connect(
 import app.config  # noqa: E402
 
 os.environ["DB_NAME"] = TEST_DB
+os.environ["GEOIP_DB_PATH"] = "nao-existe.mmdb"  # os testes não dependem do download
 app.config.settings = Settings()
 
 from argon2 import PasswordHasher  # noqa: E402

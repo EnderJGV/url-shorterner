@@ -1,6 +1,9 @@
 # Cópias do banco: têm dados reais
 /backups/
 
+# Base de regiões (scripts/download_geoip.py)
+/data/
+
 # Created by https://www.toptal.com/developers/gitignore/api/python
 # Edit at https://www.toptal.com/developers/gitignore?templates=python
 

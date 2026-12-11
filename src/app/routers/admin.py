@@ -1,8 +1,9 @@
-"""Rotas do painel, sempre limitadas aos links de quem está conectado: criar, consultar, editar, pausar e excluir links, e ver os acessos."""
+"""Rotas do painel, sempre limitadas aos links de quem está conectado."""
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from pydantic import BeforeValidator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas, stats, utils
 from app.auth import WorkspaceId
 from app.database import get_db
+from app.export import clicks_csv
 from app.services import count_clicks, get_all_details, get_link_or_404, to_details
 
 router = APIRouter(prefix="/api", tags=["Painel"])
@@ -67,7 +69,9 @@ def get_link(code: str, workspace_id: WorkspaceId, db: Session = Depends(get_db)
 
 
 @router.patch("/links/{code}", response_model=schemas.LinkDetails)
-def update_link(code: str, payload: schemas.LinkUpdate, workspace_id: WorkspaceId, db: Session = Depends(get_db)):
+def update_link(
+    code: str, payload: schemas.LinkUpdate, workspace_id: WorkspaceId, db: Session = Depends(get_db)
+):
     """Altera só os campos enviados. Com `is_active: false`, o link fica pausado."""
     link = get_link_or_404(code, db, workspace_id)
     changes = payload.model_dump(exclude_unset=True)
@@ -94,7 +98,7 @@ def get_link_stats(
     tz: ZoneInfo = Depends(parse_timezone),
     db: Session = Depends(get_db),
 ):
-    """Acessos de um link por dia e por aparelho."""
+    """Acessos de um link por dia, aparelho, região, origem e campanha."""
     return stats.get_stats(db, days, tz, workspace_id, get_link_or_404(code, db, workspace_id).id)
 
 
@@ -112,4 +116,22 @@ def get_overview(
         links_total=len(links),
         links_active=sum(link.status == "active" for link in links),
         top_links=stats.get_top_links(db, days, tz, workspace_id),
+    )
+
+
+@router.get("/clicks.csv", response_class=StreamingResponse)
+def export_clicks(
+    workspace_id: WorkspaceId,
+    code: Annotated[str | None, Query(description="Só os acessos deste link")] = None,
+    days: Days = 30,
+    tz: ZoneInfo = Depends(parse_timezone),
+    db: Session = Depends(get_db),
+):
+    """Baixa os acessos do período, um por linha."""
+    link_id = get_link_or_404(code, db, workspace_id).id if code else None
+    filename = f"acessos-{code or 'todos'}-{days}-dias.csv"
+    return StreamingResponse(
+        clicks_csv(workspace_id, days, tz, link_id),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
     )

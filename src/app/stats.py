@@ -1,4 +1,4 @@
-"""Consultas dos gráficos: acessos por dia, por aparelho e links mais acessados."""
+"""Consultas dos gráficos: acessos por dia, aparelho, região, origem e campanha, e links mais acessados."""
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 from app.models import ClickLog, Link
 
 TOP_LINKS = 5
+TOP_GROUPS = 10
 
 # A ordem importa: robôs costumam se apresentar também como celular ou computador
 _user_agent = ClickLog.user_agent
-_device = case(
+device = case(
     (
         _user_agent.regexp_match(
             "bot|crawl|spider|slurp|preview|headless|facebookexternalhit|whatsapp|curl|wget|python", "i"
@@ -47,17 +48,28 @@ def get_stats(
     clicks = (
         select(
             func.date(func.timezone(tz.key, ClickLog.accessed_at)).label("day"),
-            _device.label("device"),
+            device.label("device"),
+            ClickLog.country,
+            ClickLog.region,
+            ClickLog.city,
+            ClickLog.source,
+            ClickLog.utm_campaign.label("campaign"),
         )
         .where(ClickLog.accessed_at >= start, *scope)
         .subquery()
     )
     per_day = dict(db.execute(select(clicks.c.day, func.count()).group_by(clicks.c.day)).all())
-    devices = db.execute(
-        select(clicks.c.device, func.count().label("clicks"))
-        .group_by(clicks.c.device)
-        .order_by(func.count().desc(), clicks.c.device)
-    )
+
+    def top(*names: str) -> list[dict]:
+        """Grupos com mais acessos. Nulo é o grupo sem a informação."""
+        columns = [clicks.c[name] for name in names]
+        rows = db.execute(
+            select(*columns, func.count().label("clicks"))
+            .group_by(*columns)
+            .order_by(func.count().desc(), *columns)
+            .limit(TOP_GROUPS)
+        )
+        return [dict(row) for row in rows.mappings()]
 
     period = [start.date() + timedelta(days=n) for n in range(days)]
     by_day = [{"date": day, "clicks": per_day.get(day, 0)} for day in period]
@@ -66,7 +78,12 @@ def get_stats(
         "period_total": sum(day["clicks"] for day in by_day),
         "last_access": last_access,
         "by_day": by_day,
-        "devices": [{"device": row.device, "clicks": row.clicks} for row in devices],
+        "devices": top("device"),
+        "countries": top("country"),
+        "regions": top("country", "region"),
+        "cities": top("country", "region", "city"),
+        "sources": top("source"),
+        "campaigns": top("campaign"),
     }
 
 

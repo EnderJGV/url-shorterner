@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import SessionLocal
+from app.geo import locate
 
 
 def get_link_or_404(code: str, db: Session, workspace_id: int | None = None) -> models.Link:
@@ -59,10 +60,9 @@ def get_all_details(db: Session, workspace_id: int) -> list[schemas.LinkDetails]
     return [to_details(link, clicks) for link, clicks in rows]
 
 
-def register_click(link_id: int, user_agent: str | None):
+def register_click(link_id: int, ip: str | None, visit: dict[str, str | None]):
     with SessionLocal() as db:
-        # A coluna é NOT NULL e tem 512 caracteres: sem isso o clique não seria contado
-        db.add(models.ClickLog(link_id=link_id, user_agent=(user_agent or "")[:512]))
+        db.add(models.ClickLog(link_id=link_id, **visit, **locate(ip)._asdict()))
         try:
             db.commit()
         except IntegrityError:

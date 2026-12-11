@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # false impede novas contas
     allow_signup: bool = True
 
+    # Base que informa a região dos acessos (scripts/download_geoip.py)
+    geoip_db_path: Path = Path("data/geoip.mmdb")
+
     model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", extra="ignore")
 
     @field_validator("cors_origins")
@@ -30,6 +33,10 @@ class Settings(BaseSettings):
         if "*" in value:
             raise ValueError("CORS_ORIGINS não aceita *: qualquer site poderia usar o login de quem o visita")
         return value
+
+    @property
+    def geoip_file(self) -> Path:
+        return BASE_DIR / self.geoip_db_path  # um caminho absoluto é mantido
 
     @property
     def cors_origin_list(self) -> list[str]:

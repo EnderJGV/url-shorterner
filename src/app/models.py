@@ -79,5 +79,14 @@ class ClickLog(Base):
     link_id: Mapped[int] = mapped_column(ForeignKey("links.id", ondelete="CASCADE"))
     accessed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     user_agent: Mapped[str] = mapped_column(String(512))
+    # Região aproximada. O IP nunca é gravado
+    country: Mapped[str | None] = mapped_column(String(2))
+    region: Mapped[str | None] = mapped_column(String(100))
+    city: Mapped[str | None] = mapped_column(String(100))
+    # Rede, site ou utm_source, já com o nome usado nos gráficos
+    source: Mapped[str | None] = mapped_column(String(100))
+    utm_source: Mapped[str | None] = mapped_column(String(100))
+    utm_medium: Mapped[str | None] = mapped_column(String(100))
+    utm_campaign: Mapped[str | None] = mapped_column(String(100))
 
     link: Mapped["Link"] = relationship(back_populates="clicks")
