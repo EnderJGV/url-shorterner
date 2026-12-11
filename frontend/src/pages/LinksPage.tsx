@@ -46,7 +46,7 @@ export function LinksPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Links</h1>
-          <p className="text-muted mt-1 text-sm">Todos os links cadastrados.</p>
+          <p className="text-muted mt-1 text-sm">Todos os links da sua conta.</p>
         </div>
         <button
           type="button"

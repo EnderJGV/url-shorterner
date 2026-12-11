@@ -1,4 +1,4 @@
-"""Rotas do painel: criar, consultar, editar, pausar e excluir links, e ver os acessos."""
+"""Rotas do painel, sempre limitadas aos links de quem está conectado: criar, consultar, editar, pausar e excluir links, e ver os acessos."""
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models, schemas, stats, utils
+from app.auth import WorkspaceId
 from app.database import get_db
 from app.services import count_clicks, get_all_details, get_link_or_404, to_details
 
@@ -32,8 +33,9 @@ Days = Annotated[
 
 
 @router.post("/links", response_model=schemas.LinkResponse, status_code=status.HTTP_201_CREATED)
-def create_link(payload: schemas.LinkCreate, db: Session = Depends(get_db)):
+def create_link(payload: schemas.LinkCreate, workspace_id: WorkspaceId, db: Session = Depends(get_db)):
     link = models.Link(
+        workspace_id=workspace_id,
         code=payload.custom_alias or utils.generate_short_code(),
         original_url=str(payload.original_url),
         expires_at=payload.expires_at,
@@ -52,22 +54,22 @@ def create_link(payload: schemas.LinkCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/links", response_model=list[schemas.LinkDetails])
-def list_links(db: Session = Depends(get_db)):
-    """Lista todos os links cadastrados, do mais novo para o mais antigo."""
-    return get_all_details(db)
+def list_links(workspace_id: WorkspaceId, db: Session = Depends(get_db)):
+    """Lista todos os seus links, do mais novo para o mais antigo."""
+    return get_all_details(db, workspace_id)
 
 
 @router.get("/links/{code}", response_model=schemas.LinkDetails)
-def get_link(code: str, db: Session = Depends(get_db)):
+def get_link(code: str, workspace_id: WorkspaceId, db: Session = Depends(get_db)):
     """Mostra o estado do link sem contar como acesso."""
-    link = get_link_or_404(code, db)
+    link = get_link_or_404(code, db, workspace_id)
     return to_details(link, count_clicks(link, db))
 
 
 @router.patch("/links/{code}", response_model=schemas.LinkDetails)
-def update_link(code: str, payload: schemas.LinkUpdate, db: Session = Depends(get_db)):
+def update_link(code: str, payload: schemas.LinkUpdate, workspace_id: WorkspaceId, db: Session = Depends(get_db)):
     """Altera só os campos enviados. Com `is_active: false`, o link fica pausado."""
-    link = get_link_or_404(code, db)
+    link = get_link_or_404(code, db, workspace_id)
     changes = payload.model_dump(exclude_unset=True)
     if "original_url" in changes:
         changes["original_url"] = str(changes["original_url"])
@@ -78,27 +80,36 @@ def update_link(code: str, payload: schemas.LinkUpdate, db: Session = Depends(ge
 
 
 @router.delete("/links/{code}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_link(code: str, db: Session = Depends(get_db)):
+def delete_link(code: str, workspace_id: WorkspaceId, db: Session = Depends(get_db)):
     """Exclui o link e todos os acessos dele. Não dá para desfazer."""
-    db.delete(get_link_or_404(code, db))
+    db.delete(get_link_or_404(code, db, workspace_id))
     db.commit()
 
 
 @router.get("/links/{code}/stats", response_model=schemas.Stats)
 def get_link_stats(
-    code: str, days: Days = 30, tz: ZoneInfo = Depends(parse_timezone), db: Session = Depends(get_db)
+    code: str,
+    workspace_id: WorkspaceId,
+    days: Days = 30,
+    tz: ZoneInfo = Depends(parse_timezone),
+    db: Session = Depends(get_db),
 ):
     """Acessos de um link por dia e por aparelho."""
-    return stats.get_stats(db, days, tz, get_link_or_404(code, db).id)
+    return stats.get_stats(db, days, tz, workspace_id, get_link_or_404(code, db, workspace_id).id)
 
 
 @router.get("/stats", response_model=schemas.Overview)
-def get_overview(days: Days = 30, tz: ZoneInfo = Depends(parse_timezone), db: Session = Depends(get_db)):
-    """Acessos de todos os links somados, para o dashboard."""
-    links = get_all_details(db)
+def get_overview(
+    workspace_id: WorkspaceId,
+    days: Days = 30,
+    tz: ZoneInfo = Depends(parse_timezone),
+    db: Session = Depends(get_db),
+):
+    """Acessos de todos os seus links somados, para o dashboard."""
+    links = get_all_details(db, workspace_id)
     return schemas.Overview(
-        **stats.get_stats(db, days, tz),
+        **stats.get_stats(db, days, tz, workspace_id),
         links_total=len(links),
         links_active=sum(link.status == "active" for link in links),
-        top_links=stats.get_top_links(db, days, tz),
+        top_links=stats.get_top_links(db, days, tz, workspace_id),
     )

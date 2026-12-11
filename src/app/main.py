@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import BASE_DIR, settings
 from app.database import get_db
-from app.routers import admin
+from app.routers import admin, auth
 from app.services import count_clicks, get_link_or_404, link_status, register_click
 
 # Sem isto, o navegador poderia guardar a resposta e ignorar uma edição ou reativação do link
@@ -30,8 +30,10 @@ if settings.cors_origin_list:
         allow_origins=settings.cors_origin_list,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Content-Type"],
+        allow_credentials=True,
     )
 
+app.include_router(auth.router)
 app.include_router(admin.router)
 
 

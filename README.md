@@ -35,6 +35,7 @@
 - **Expiração flexível:** por data, por número de cliques ou pelos dois.
 - **Registro de acessos:** data e user agent de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
 - **Validação na entrada:** URLs inválidas, datas passadas e aliases reservados são recusados com mensagens claras.
+- **Contas:** cada pessoa entra com e-mail e senha e vê só os próprios links.
 - **Dashboard:** acessos por dia, links mais acessados e aparelhos, nos últimos 7, 30 ou 90 dias.
 - **Gestão de links:** criar, editar, pausar, excluir, buscar, copiar e gerar QR code.
 - **Destino editável:** troque a URL original sem mudar o link curto nem o QR code já impresso.
@@ -105,6 +106,8 @@ npm run dev
 | <http://127.0.0.1:8000/docs> | Swagger UI, para testar a API pelo navegador |
 | <http://127.0.0.1:8000/redoc> | Documentação em formato de leitura |
 
+Abra a interface e crie sua conta. **A primeira conta recebe os links criados antes de existir login**, se houver.
+
 Para parar o banco sem perder os dados, use `docker compose down`.
 
 ### Variáveis de ambiente
@@ -117,6 +120,8 @@ Para parar o banco sem perder os dados, use `docker compose down`.
 | `DB_USER` | Usuário do banco | obrigatória |
 | `DB_PASSWORD` | Senha do banco | obrigatória |
 | `CORS_ORIGINS` | Endereços do site, separados por vírgula, se ele estiver em outro domínio | vazio |
+| `COOKIE_SECURE` | Use `true` quando o site estiver em HTTPS | `false` |
+| `ALLOW_SIGNUP` | `false` impede a criação de novas contas | `true` |
 
 As variáveis da interface são opcionais e estão em [`frontend/.env.example`](frontend/.env.example).
 
@@ -142,21 +147,31 @@ Antes de migrar um banco com dados importantes, faça uma cópia com `pg_dump`.
 
 ## API
 
+As rotas em `/api/links` e `/api/stats` exigem login. Para usar o `curl`, entre uma vez e guarde o cookie:
+
+```bash
+curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-Type: application/json"   -d '{"email": "voce@exemplo.com", "password": "sua-senha"}'
+```
+
 | Método | Rota | Descrição |
 |---|---|---|
+| `POST` | `/api/auth/register` | Cria a conta e já entra |
+| `POST` | `/api/auth/login` | Entra |
+| `POST` | `/api/auth/logout` | Sai |
+| `GET` | `/api/auth/me` | Mostra quem está conectado |
 | `POST` | `/api/links` | Cria um link curto |
-| `GET` | `/api/links` | Lista todos os links, do mais novo para o mais antigo |
+| `GET` | `/api/links` | Lista os seus links, do mais novo para o mais antigo |
 | `GET` | `/api/links/{code}` | Mostra o status e os cliques, sem contar como acesso |
 | `PATCH` | `/api/links/{code}` | Edita, pausa ou reativa um link |
 | `DELETE` | `/api/links/{code}` | Exclui o link e os acessos dele |
 | `GET` | `/api/links/{code}/stats` | Acessos de um link por dia e por aparelho |
-| `GET` | `/api/stats` | Acessos de todos os links somados, com os mais acessados |
+| `GET` | `/api/stats` | Acessos de todos os seus links somados, com os mais acessados |
 | `GET` | `/{code}` | Redireciona para a URL original |
 
 ### Criar um link
 
 ```bash
-curl -X POST http://127.0.0.1:8000/api/links \
+curl -b cookies.txt -X POST http://127.0.0.1:8000/api/links \
   -H "Content-Type: application/json" \
   -d '{"original_url": "https://example.com", "custom_alias": "meu-link", "max_clicks": 5}'
 ```
@@ -165,7 +180,10 @@ curl -X POST http://127.0.0.1:8000/api/links \
 <summary>No Windows (PowerShell)</summary>
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/links -Method Post -ContentType "application/json" `
+Invoke-RestMethod http://127.0.0.1:8000/api/auth/login -Method Post -ContentType "application/json" `
+  -Body '{"email": "voce@exemplo.com", "password": "sua-senha"}' -SessionVariable sessao
+
+Invoke-RestMethod http://127.0.0.1:8000/api/links -WebSession $sessao -Method Post -ContentType "application/json" `
   -Body '{"original_url": "https://example.com", "custom_alias": "meu-link", "max_clicks": 5}'
 ```
 
@@ -193,7 +211,7 @@ Resposta `201 Created`:
 ### Consultar um link
 
 ```bash
-curl http://127.0.0.1:8000/api/links/meu-link
+curl -b cookies.txt http://127.0.0.1:8000/api/links/meu-link
 ```
 
 A resposta traz os campos acima e também `created_at`, `clicks` e `status` (`active`, `paused` ou `expired`).
@@ -201,9 +219,9 @@ A resposta traz os campos acima e também `created_at`, `clicks` e `status` (`ac
 ### Editar, pausar ou excluir
 
 ```bash
-curl -X PATCH http://127.0.0.1:8000/api/links/meu-link   -H "Content-Type: application/json"   -d '{"original_url": "https://example.com/nova-pagina", "max_clicks": null}'
+curl -b cookies.txt -X PATCH http://127.0.0.1:8000/api/links/meu-link   -H "Content-Type: application/json"   -d '{"original_url": "https://example.com/nova-pagina", "max_clicks": null}'
 
-curl -X DELETE http://127.0.0.1:8000/api/links/meu-link
+curl -b cookies.txt -X DELETE http://127.0.0.1:8000/api/links/meu-link
 ```
 
 No `PATCH`, só os campos enviados mudam: `original_url`, `expires_at`, `max_clicks` e `is_active` (`false` pausa o link).
@@ -213,7 +231,7 @@ exclusão não pode ser desfeita.
 ### Consultar os acessos
 
 ```bash
-curl "http://127.0.0.1:8000/api/links/meu-link/stats?days=7&tz=America/Sao_Paulo"
+curl -b cookies.txt "http://127.0.0.1:8000/api/links/meu-link/stats?days=7&tz=America/Sao_Paulo"
 ```
 
 | Parâmetro | Regra | Padrão |
@@ -232,8 +250,9 @@ Abra <http://127.0.0.1:8000/meu-link> no navegador. A API responde com `307 Temp
 
 | Status | Motivo |
 |---|---|
-| `404 Not Found` | O código não existe |
-| `409 Conflict` | O código já está em uso |
+| `401 Unauthorized` | Falta entrar, ou o e-mail ou a senha estão errados |
+| `404 Not Found` | O código não existe ou é de outra conta |
+| `409 Conflict` | O código ou o e-mail já está em uso |
 | `410 Gone` | O link está pausado ou expirou por data ou cliques |
 | `422` | Dados inválidos, como data no passado ou sem fuso |
 
@@ -264,9 +283,36 @@ sequenceDiagram
 
 ```mermaid
 erDiagram
+    users ||--o{ sessions : abre
+    users ||--o{ memberships : participa
+    workspaces ||--o{ memberships : tem
+    workspaces ||--o{ links : contem
     links ||--o{ click_logs : recebe
+    users {
+        int id PK
+        varchar email UK
+        varchar name
+        varchar password_hash
+        timestamptz created_at
+    }
+    sessions {
+        varchar token_hash PK
+        int user_id FK
+        timestamptz expires_at
+    }
+    workspaces {
+        int id PK
+        varchar name
+        timestamptz created_at
+    }
+    memberships {
+        int workspace_id PK
+        int user_id PK
+        varchar role
+    }
     links {
         int id PK
+        int workspace_id FK
         varchar code UK
         varchar original_url
         timestamptz expires_at
@@ -295,12 +341,14 @@ erDiagram
 │       ├── pages/        # Dashboard, links e acessos de um link
 │       └── schemas/      # Validação do formulário
 ├── migrations/           # Versões do banco (Alembic)
+├── scripts/              # Troca de senha pelo terminal
 ├── src/app/              # API
+│   ├── auth.py           # Senhas e sessões
 │   ├── config.py         # Leitura do .env
 │   ├── database.py       # Conexão e sessão do banco
 │   ├── main.py           # Início da API e redirecionamento
 │   ├── models.py         # Tabelas (SQLAlchemy)
-│   ├── routers/admin.py  # Rotas do painel
+│   ├── routers/          # Rotas da conta e do painel
 │   ├── schemas.py        # Entrada e saída da API (Pydantic)
 │   ├── services.py       # Status, expiração e registro de cliques
 │   ├── stats.py          # Consultas dos gráficos
@@ -313,8 +361,8 @@ erDiagram
 ### Limitações conhecidas
 
 - Como o clique é gravado depois da resposta, acessos simultâneos podem passar um pouco de `max_clicks`.
-- Sem login, quem alcança a API vê todos os links e os acessos deles.
-- A API ainda não tem autenticação nem limite de requisições. Não a exponha na internet sem essas proteções.
+- Ainda não há limite de tentativas de login nem de requisições. Não exponha a API na internet sem essa proteção.
+- Não há recuperação de senha por e-mail. Use `uv run scripts/reset_password.py voce@exemplo.com`.
 
 ## Roadmap
 
@@ -327,8 +375,9 @@ erDiagram
 - [x] Editar, pausar e excluir links
 - [x] Migrações de banco com Alembic
 - [x] Integração contínua com GitHub Actions
+- [x] Contas com login
 - [ ] Região dos acessos
-- [ ] Autenticação e limite de requisições
+- [ ] Limite de requisições
 - [ ] Cache de redirecionamentos
 - [ ] Imagem Docker da API e deploy
 

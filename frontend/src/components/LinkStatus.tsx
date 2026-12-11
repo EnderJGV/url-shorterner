@@ -1,8 +1,8 @@
 import type { LinkDetails } from '../api/links'
 
 const STATUS = {
-  active: { label: 'Ativo', style: 'bg-accent-soft text-accent' },
-  paused: { label: 'Pausado', style: 'bg-line text-ink' },
+  active: { label: 'Ativo', style: 'bg-success-soft text-success' },
+  paused: { label: 'Pausado', style: 'bg-warning-soft text-warning' },
   expired: { label: 'Expirado', style: 'bg-danger-soft text-danger' },
 }
 

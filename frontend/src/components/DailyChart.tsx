@@ -72,7 +72,7 @@ export function DailyChart({ days }: { days: Stats['by_day'] }) {
                 className={`flex h-full min-w-0 flex-1 items-end justify-center px-px ${index === active ? 'bg-accent-soft' : ''}`}
               >
                 <div
-                  className="bg-accent w-full max-w-6 rounded-t"
+                  className="bg-chart w-full max-w-6 rounded-t"
                   style={{ height: `${(day.clicks / top) * 100}%`, minHeight: day.clicks ? 2 : 0 }}
                 />
               </div>

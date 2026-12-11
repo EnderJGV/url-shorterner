@@ -1,11 +1,27 @@
 import { useEffect } from 'react'
+import type { User } from './api/auth'
 import { Sidebar } from './components/Sidebar'
+import { QueryView } from './components/StatsView'
+import { useUser } from './hooks/useAuth'
 import { useHashRoute } from './hooks/useHashRoute'
+import { AuthPage } from './pages/AuthPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LinkPage } from './pages/LinkPage'
 import { LinksPage } from './pages/LinksPage'
 
 export function App() {
+  const user = useUser()
+
+  if (user.data) return <Admin user={user.data} />
+  if (user.data === null) return <AuthPage />
+  return (
+    <main className="p-4">
+      <QueryView query={user}>{() => null}</QueryView>
+    </main>
+  )
+}
+
+function Admin({ user }: { user: User }) {
   const route = useHashRoute()
   const code = route.page === 'link' ? route.code : null
 
@@ -17,7 +33,7 @@ export function App() {
 
   return (
     <div className="md:flex">
-      <Sidebar page={route.page} />
+      <Sidebar page={route.page} user={user} />
       <main className="min-w-0 flex-1 px-4 pt-6 pb-16 sm:px-8 sm:pt-8">
         <div className="mx-auto max-w-5xl">
           {route.page === 'dashboard' && <DashboardPage />}

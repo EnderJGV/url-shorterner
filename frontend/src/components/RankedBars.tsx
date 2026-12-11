@@ -31,7 +31,7 @@ export function RankedBars({ items, total }: { items: RankedItem[]; total: numbe
             </span>
           </div>
           <div className="mt-1.5 h-2" aria-hidden>
-            <div className="bg-accent h-full min-w-0.5 rounded-r" style={{ width: `${(clicks / total) * 100}%` }} />
+            <div className="bg-chart h-full min-w-0.5 rounded-r" style={{ width: `${(clicks / total) * 100}%` }} />
           </div>
         </li>
       ))}

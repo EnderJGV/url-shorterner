@@ -43,11 +43,13 @@ const overview: Overview = {
 const noClicks = { period_total: 0, by_day: stats.by_day.map((day) => ({ ...day, clicks: 0 })), devices: [] }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
+const ana = { name: 'Ana', email: 'ana@exemplo.com' }
+const unauthorized = () => json(401, { detail: 'Entre para continuar.' })
 const notFound = () => json(404, { detail: 'Link não encontrado' })
 
 type Handler = () => Response | Promise<Response>
 
-function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post' | 'patch' | 'delete', Handler>> = {}) {
+function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post' | 'patch' | 'delete' | 'me' | 'login' | 'register' | 'logout', Handler>> = {}) {
   window.location.hash = hash
   const api = {
     overview: () => json(200, overview),
@@ -57,9 +59,15 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
     post: () => json(201, promo),
     patch: () => json(200, promo),
     delete: () => new Response(null, { status: 204 }),
+    me: () => json(200, ana),
+    login: () => json(200, ana),
+    register: () => json(201, ana),
+    logout: () => new Response(null, { status: 204 }),
     ...handlers,
   }
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const auth = /^\/api\/auth\/(me|login|register|logout)$/.exec(url)?.[1] as 'me' | undefined
+    if (auth) return api[auth]()
     if (init?.method === 'POST') return api.post()
     if (init?.method === 'PATCH') return api.patch()
     if (init?.method === 'DELETE') return api.delete()
@@ -79,17 +87,78 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
 type User = ReturnType<typeof userEvent.setup>
 
 async function submit(user: User, url = 'exemplo.com') {
-  await user.click(screen.getByRole('button', { name: 'Novo link' }))
+  await user.click(await screen.findByRole('button', { name: 'Novo link' }))
   if (url) await user.type(screen.getByLabelText('URL original'), url)
   await user.click(screen.getByRole('button', { name: 'Encurtar' }))
 }
 
 const row = (text: string) => within(screen.getByText(text).closest('li')!)
 
+describe('Conta', () => {
+  it('pede login, entra e abre a tela que foi pedida', async () => {
+    const { user, fetchMock } = setup('#/links', { me: unauthorized })
+    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/me'])
+
+    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(await screen.findByText('Confira o e-mail.')).toBeInTheDocument()
+    expect(screen.getByText('Digite sua senha.')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('E-mail'), 'ana@exemplo.com')
+    await user.type(screen.getByLabelText('Senha'), 'senha-de-teste')
+    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(await screen.findByText('/promo')).toBeInTheDocument()
+    expect(screen.getByText('ana@exemplo.com')).toBeInTheDocument()
+    const body = fetchMock.mock.calls.find(([url]) => url === '/api/auth/login')![1]!.body as string
+    expect(JSON.parse(body)).toEqual({ email: 'ana@exemplo.com', password: 'senha-de-teste' })
+  })
+
+  it('mostra o erro quando a senha está errada', async () => {
+    const { user } = setup('', { me: unauthorized, login: () => json(401, { detail: 'E-mail ou senha incorretos.' }) })
+    await user.type(await screen.findByLabelText('E-mail'), 'ana@exemplo.com')
+    await user.type(screen.getByLabelText('Senha'), 'errada')
+    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('E-mail ou senha incorretos.')
+    expect(screen.getByLabelText('E-mail')).toHaveValue('ana@exemplo.com')
+  })
+
+  it('cria a conta e mostra quando o e-mail já existe', async () => {
+    let taken = true
+    const { user } = setup('', {
+      me: unauthorized,
+      register: () => (taken ? json(409, { detail: 'Já existe uma conta com este e-mail.' }) : json(201, ana)),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Criar conta' }))
+    await user.type(screen.getByLabelText('Nome'), 'Ana')
+    await user.type(screen.getByLabelText('E-mail'), 'ana@exemplo.com')
+    await user.type(screen.getByLabelText('Senha'), 'curta')
+    await user.click(screen.getByRole('button', { name: 'Criar conta' }))
+    expect(await screen.findByText('Use pelo menos 8 caracteres.')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Senha'), '-mas-agora-longa')
+    await user.click(screen.getByRole('button', { name: 'Criar conta' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Já existe uma conta com este e-mail.')
+    taken = false
+    await user.click(screen.getByRole('button', { name: 'Criar conta' }))
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  })
+
+  it('sai da conta', async () => {
+    const { user } = setup('')
+    await user.click(await screen.findByRole('button', { name: 'Sair' }))
+    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
+  })
+
+  it('volta ao login quando a sessão vence com o painel aberto', async () => {
+    setup('#/links', { list: unauthorized })
+    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
+  })
+})
+
 describe('Menu', () => {
   it('abre no dashboard e navega até os links e um link', async () => {
     const { user } = setup('')
-    const menu = within(screen.getByRole('navigation', { name: 'Principal' }))
+    const menu = within(await screen.findByRole('navigation', { name: 'Principal' }))
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(menu.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
 
@@ -133,7 +202,7 @@ describe('Dashboard', () => {
 
   it('busca outro período no fuso do navegador', async () => {
     const { user, fetchMock } = setup('')
-    await user.click(screen.getByRole('button', { name: '7 dias' }))
+    await user.click(await screen.findByRole('button', { name: '7 dias' }))
     const url = new URL(fetchMock.mock.calls.at(-1)![0], 'http://localhost')
     expect(url.searchParams.get('days')).toBe('7')
     expect(url.searchParams.get('tz')).toBeTruthy()

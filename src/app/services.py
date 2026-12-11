@@ -11,8 +11,12 @@ from app import models, schemas
 from app.database import SessionLocal
 
 
-def get_link_or_404(code: str, db: Session) -> models.Link:
-    link = db.scalar(select(models.Link).where(models.Link.code == code))
+def get_link_or_404(code: str, db: Session, workspace_id: int | None = None) -> models.Link:
+    """No painel, informe workspace_id: links de outras contas se comportam como inexistentes."""
+    query = select(models.Link).where(models.Link.code == code)
+    if workspace_id is not None:
+        query = query.where(models.Link.workspace_id == workspace_id)
+    link = db.scalar(query)
     if not link:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link não encontrado")
     return link
@@ -43,11 +47,12 @@ def to_details(link: models.Link, clicks: int) -> schemas.LinkDetails:
     )
 
 
-def get_all_details(db: Session) -> list[schemas.LinkDetails]:
-    """Todos os links, do mais novo para o mais antigo, com uma única consulta."""
+def get_all_details(db: Session, workspace_id: int) -> list[schemas.LinkDetails]:
+    """Links do espaço, do mais novo para o mais antigo, com uma única consulta."""
     rows = db.execute(
         select(models.Link, func.count(models.ClickLog.id))
         .outerjoin(models.ClickLog)
+        .where(models.Link.workspace_id == workspace_id)
         .group_by(models.Link.id)
         .order_by(models.Link.created_at.desc(), models.Link.id.desc())
     )
