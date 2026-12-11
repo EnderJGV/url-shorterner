@@ -13,7 +13,7 @@ export function Sidebar({ page }: { page: Route['page'] }) {
   const themeLabel = theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'
 
   return (
-    <aside className="border-line bg-surface flex shrink-0 flex-wrap items-center justify-between gap-x-4 border-b px-4 pt-3 md:sticky md:top-0 md:h-dvh md:w-60 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:border-r md:border-b-0 md:p-4">
+    <aside className="bg-sidebar text-sidebar-ink flex shrink-0 flex-wrap items-center justify-between gap-x-4 px-4 pt-3 md:sticky md:top-0 md:h-dvh md:w-60 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:p-4">
       <a href={routes.dashboard} className="flex items-center gap-2.5 font-semibold tracking-tight md:px-2 md:py-2">
         <img src="/favicon.svg" alt="" className="size-7" />
         URL Shortener
@@ -26,7 +26,7 @@ export function Sidebar({ page }: { page: Route['page'] }) {
               <a
                 href={href}
                 aria-current={pages.includes(page) ? 'page' : undefined}
-                className="text-muted hover:text-ink aria-[current]:bg-accent-soft aria-[current]:text-ink flex h-10 items-center justify-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors md:justify-start"
+                className="text-sidebar-muted hover:text-sidebar-ink aria-[current]:bg-sidebar-active aria-[current]:text-sidebar-ink flex h-10 items-center justify-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors md:justify-start"
               >
                 <Icon size={18} aria-hidden />
                 {label}
@@ -40,7 +40,7 @@ export function Sidebar({ page }: { page: Route['page'] }) {
         type="button"
         onClick={toggle}
         aria-label={themeLabel}
-        className="text-muted hover:text-ink inline-flex h-10 items-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors"
+        className="text-sidebar-muted hover:text-sidebar-ink inline-flex h-10 items-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors"
       >
         {theme === 'dark' ? <Sun size={18} aria-hidden /> : <Moon size={18} aria-hidden />}
         <span className="max-md:hidden">{theme === 'dark' ? 'Tema claro' : 'Tema escuro'}</span>

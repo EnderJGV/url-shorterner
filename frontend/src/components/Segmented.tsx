@@ -14,7 +14,7 @@ export function Segmented<T extends string | number>({ label, options, value, on
           type="button"
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className="text-muted hover:text-ink aria-pressed:bg-accent-soft aria-pressed:text-ink h-9 rounded px-3 text-sm font-medium transition-colors"
+          className="text-muted hover:text-ink aria-pressed:bg-accent-soft aria-pressed:text-accent h-9 rounded px-3 text-sm font-medium transition-colors"
         >
           {option.label}
         </button>

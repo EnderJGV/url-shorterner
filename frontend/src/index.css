@@ -2,35 +2,57 @@
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/geist-mono';
 
+/*
+ * O azul é a cor do hipervínculo: marca, ações e gráficos.
+ * Verde, âmbar e vermelho são só para estados (ativo, pausado, expirado ou erro).
+ */
 :root {
-  --bg: #f5f8f6;
+  --bg: #f4f6fb;
   --surface: #ffffff;
-  --line: #d5dfda;
-  --control: #7f9188;
-  --ink: #11201a;
-  --muted: #52635b;
-  --accent: #047857;
-  --accent-hover: #065f46;
+  --line: #dbe1ee;
+  --control: #7a86a3;
+  --ink: #111a33;
+  --muted: #55607d;
+  --accent: #2450e6;
+  --accent-hover: #1a3cb8;
   --on-accent: #ffffff;
-  --accent-soft: #dcf3e8;
+  --accent-soft: #e4eafd;
+  --chart: #2450e6;
+  --success: #0b6b40;
+  --success-soft: #d9f3e4;
+  --warning: #7d4a00;
+  --warning-soft: #fdecc8;
   --danger: #b42318;
-  --danger-soft: #fdeceb;
+  --danger-soft: #fde8e6;
+  --sidebar: #101a3a;
+  --sidebar-ink: #ffffff;
+  --sidebar-muted: #aab6dc;
+  --sidebar-active: #26397a;
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --bg: #0c1311;
-  --surface: #141d1a;
-  --line: #27342f;
-  --control: #62756c;
-  --ink: #e7f0ec;
-  --muted: #9aada4;
-  --accent: #34d399;
-  --accent-hover: #6ee7b7;
-  --on-accent: #04291d;
-  --accent-soft: #123529;
+  --bg: #0b1020;
+  --surface: #131a2e;
+  --line: #283252;
+  --control: #6675a1;
+  --ink: #e8ecf8;
+  --muted: #9ba6c4;
+  --accent: #7d9bff;
+  --accent-hover: #a3b8ff;
+  --on-accent: #0a1433;
+  --accent-soft: #1e2b57;
+  --chart: #5f80f5;
+  --success: #63d69d;
+  --success-soft: #113527;
+  --warning: #f3bd56;
+  --warning-soft: #3a2a0d;
   --danger: #ff9b91;
-  --danger-soft: #3a1a18;
+  --danger-soft: #3e1b1e;
+  --sidebar: #0f1529;
+  --sidebar-ink: #ffffff;
+  --sidebar-muted: #9ba6c4;
+  --sidebar-active: #233268;
   color-scheme: dark;
 }
 
@@ -47,8 +69,17 @@
   --color-accent-hover: var(--accent-hover);
   --color-on-accent: var(--on-accent);
   --color-accent-soft: var(--accent-soft);
+  --color-chart: var(--chart);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-ink: var(--sidebar-ink);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
 }
 
 @layer base {
