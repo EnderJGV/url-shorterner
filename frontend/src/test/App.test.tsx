@@ -47,7 +47,7 @@ const notFound = () => json(404, { detail: 'Link não encontrado' })
 
 type Handler = () => Response | Promise<Response>
 
-function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post', Handler>> = {}) {
+function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post' | 'patch' | 'delete', Handler>> = {}) {
   window.location.hash = hash
   const api = {
     overview: () => json(200, overview),
@@ -55,12 +55,16 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
     link: () => json(200, promo),
     stats: () => json(200, stats),
     post: () => json(201, promo),
+    patch: () => json(200, promo),
+    delete: () => new Response(null, { status: 204 }),
     ...handlers,
   }
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') return api.post()
+    if (init?.method === 'PATCH') return api.patch()
+    if (init?.method === 'DELETE') return api.delete()
     if (url.startsWith('/api/stats?')) return api.overview()
-    if (url === '/links') return api.list()
+    if (url === '/api/links') return api.list()
     return url.includes('/stats?') ? api.stats() : api.link()
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -224,12 +228,86 @@ describe('Acessos de um link', () => {
     const { fetchMock } = setup('#/links/promo')
     expect(await screen.findByText('Ativo')).toBeInTheDocument()
     expect(await screen.findByText('Celular')).toBeInTheDocument()
-    expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/links/promo/stats?'))).toBe(true)
+    expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/api/links/promo/stats?'))).toBe(true)
   })
 
   it('avisa quando o link não existe', async () => {
     setup('#/links/nada', { link: notFound, stats: notFound })
     expect(await screen.findByText(/Este link não existe/)).toBeInTheDocument()
+  })
+})
+
+describe('Gestão de um link', () => {
+  type Fetch = ReturnType<typeof setup>['fetchMock']
+  const sent = (fetchMock: Fetch, method: string) => fetchMock.mock.calls.filter(([, init]) => init?.method === method)
+  const bodies = (fetchMock: Fetch) => sent(fetchMock, 'PATCH').map(([, init]) => JSON.parse(init!.body as string))
+
+  it('edita e envia só o que mudou', async () => {
+    const { user, fetchMock } = setup('#/links')
+    await user.click(await screen.findByRole('button', { name: 'Editar promo' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Editar /promo' }))
+    const url = dialog.getByLabelText('URL original')
+    expect(url).toHaveValue('https://exemplo.com/')
+    await user.clear(url)
+    await user.type(url, 'novo.com')
+    await user.clear(dialog.getByLabelText('Limite de cliques'))
+    await user.click(dialog.getByRole('button', { name: 'Salvar' }))
+
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent(fetchMock, 'PATCH')[0]![0]).toBe('/api/links/promo')
+    expect(bodies(fetchMock)).toEqual([{ original_url: 'https://novo.com', max_clicks: null }])
+  })
+
+  it('mantém a janela aberta e mostra o erro da API no campo', async () => {
+    const detail = [{ loc: ['body', 'max_clicks'], type: 'greater_than', msg: 'x' }]
+    const { user } = setup('#/links', { patch: () => json(422, { detail }) })
+    await user.click(await screen.findByRole('button', { name: 'Editar promo' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(await screen.findByText('Confira o limite de cliques.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('pausa e reativa', async () => {
+    let current = promo
+    const { user, fetchMock } = setup('#/links', {
+      list: () => json(200, [current]),
+      patch: () => {
+        const active = !current.is_active
+        current = { ...current, is_active: active, status: active ? 'active' : 'paused' }
+        return json(200, current)
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Pausar promo' }))
+    expect(await screen.findByText('Pausado')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reativar promo' }))
+    expect(await screen.findByText('Ativo')).toBeInTheDocument()
+    expect(bodies(fetchMock)).toEqual([{ is_active: false }, { is_active: true }])
+  })
+
+  it('só exclui depois de confirmar', async () => {
+    let all = [promo, old]
+    const { user, fetchMock } = setup('#/links', {
+      list: () => json(200, all),
+      delete: () => {
+        all = [old]
+        return new Response(null, { status: 204 })
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Excluir promo' }))
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(sent(fetchMock, 'DELETE')).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: 'Excluir promo' }))
+    await user.click(screen.getByRole('button', { name: 'Excluir link' }))
+    await vi.waitFor(() => expect(screen.queryByText('/promo')).not.toBeInTheDocument())
+    expect(screen.getByText('/antigo')).toBeInTheDocument()
+  })
+
+  it('volta para a lista ao excluir pela página do link', async () => {
+    const { user } = setup('#/links/promo')
+    await user.click(await screen.findByRole('button', { name: 'Excluir' }))
+    await user.click(screen.getByRole('button', { name: 'Excluir link' }))
+    expect(await screen.findByRole('heading', { name: 'Links' })).toBeInTheDocument()
   })
 })
 

@@ -1,8 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ExternalLink } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, getLink, getLinkStats, type StatsDays } from '../api/links'
 import { CopyButton } from '../components/CopyButton'
+import { LinkActions } from '../components/LinkActions'
 import { LinkStatus } from '../components/LinkStatus'
 import { QrButton } from '../components/QrButton'
 import { PeriodPicker, QueryView, StatsCharts, Tiles } from '../components/StatsView'
@@ -43,6 +44,10 @@ export function LinkPage({ code }: { code: string }) {
           <div className="flex flex-wrap gap-2 max-sm:w-full">
             <CopyButton text={shortUrl(code)} />
             <QrButton code={code} />
+            <a href={shortUrl(code)} target="_blank" rel="noreferrer" className="btn-quiet max-sm:flex-1">
+              <ExternalLink size={16} aria-hidden />
+              Abrir
+            </a>
           </div>
         )}
       </div>
@@ -53,8 +58,13 @@ export function LinkPage({ code }: { code: string }) {
         </p>
       ) : (
         <>
-          <div className="mb-5">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <PeriodPicker value={days} onChange={setDays} />
+            {link.data && (
+              <div className="flex flex-wrap gap-2 max-sm:w-full">
+                <LinkActions link={link.data} onDeleted={() => window.location.assign(routes.links)} />
+              </div>
+            )}
           </div>
           <QueryView query={stats}>
             {(data) => (

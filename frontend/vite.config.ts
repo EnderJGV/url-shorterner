@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     // Evita CORS em desenvolvimento: o navegador só fala com o Vite
-    proxy: { '/links': api, '/api/': api },
+    proxy: { '/api/': api },
   },
   test: {
     environment: 'jsdom',
