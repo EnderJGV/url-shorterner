@@ -36,7 +36,8 @@
 - **Registro de acessos:** data, aparelho, região e origem de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
 - **Validação na entrada:** URLs inválidas, datas passadas e aliases reservados são recusados com mensagens claras.
 - **Contas:** cada pessoa entra com e-mail e senha e vê só os próprios links.
-- **Dashboard:** acessos por dia, links mais acessados, região, origem, campanha e aparelhos, em 7, 30 ou 90 dias.
+- **Dashboard:** acessos por dia, horários de pico, links mais acessados, região, origem, campanha e aparelhos, em 7, 30
+  ou 90 dias, com comparação ao período anterior.
 - **Links de campanha:** monte variações com UTM para saber se o acesso veio do Instagram, do WhatsApp ou do e-mail.
 - **Exportação:** baixe os acessos em CSV, pronto para abrir no Excel.
 - **Privacidade:** a região é descoberta no próprio servidor, e o IP de quem acessa nunca é gravado.
