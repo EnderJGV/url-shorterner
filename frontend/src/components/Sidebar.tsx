@@ -1,4 +1,4 @@
-import { LayoutDashboard, Link2, LogOut, Moon, Sun } from 'lucide-react'
+import { LayoutDashboard, Link2, LogOut, Moon, Plus, Sun } from 'lucide-react'
 import type { User } from '../api/auth'
 import { useLogout } from '../hooks/useAuth'
 import { routes, type Route } from '../hooks/useHashRoute'
@@ -25,7 +25,12 @@ export function Sidebar({ page, user }: { page: Route['page']; user: User }) {
         URL Shortener
       </a>
 
-      <nav aria-label="Principal" className="order-last w-full py-2 md:order-none md:mt-6 md:flex-1 md:py-0">
+      <a href={routes.newLink} className="btn-primary mt-6 h-10 text-sm max-md:hidden">
+        <Plus size={18} aria-hidden />
+        Novo link
+      </a>
+
+      <nav aria-label="Principal" className="order-last w-full py-2 md:order-none md:mt-4 md:flex-1 md:py-0">
         <ul className="flex gap-1 md:flex-col">
           {ITEMS.map(({ href, label, icon: Icon, pages }) => (
             <li key={href} className="flex-1 md:flex-none">
@@ -58,9 +63,17 @@ export function Sidebar({ page, user }: { page: Route['page']; user: User }) {
           <LogOut size={18} aria-hidden />
           <span className="max-md:hidden">{logout.isError ? 'Não saiu, tentar de novo' : 'Sair'}</span>
         </button>
-        <div className="border-sidebar-active mt-3 min-w-0 border-t px-3 pt-4 pb-1 text-sm max-md:hidden">
-          <p className="truncate font-medium">{user.name}</p>
-          <p className="text-sidebar-muted truncate">{user.email}</p>
+        <div className="border-sidebar-active mt-3 flex items-center gap-3 border-t px-1 pt-4 pb-1 text-sm max-md:hidden">
+          <span
+            className="bg-sidebar-active flex size-9 shrink-0 items-center justify-center rounded-full font-semibold"
+            aria-hidden
+          >
+            {user.name[0]?.toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-medium">{user.name}</p>
+            <p className="text-sidebar-muted truncate">{user.email}</p>
+          </div>
         </div>
       </div>
     </aside>

@@ -76,10 +76,25 @@
   --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-chart-on-dark: #7d9bff;
   --color-sidebar: var(--sidebar);
   --color-sidebar-ink: var(--sidebar-ink);
   --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar-active: var(--sidebar-active);
+}
+
+@theme {
+  --animate-rise: rise 0.2s ease-out;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+}
+
+@utility card {
+  @apply border-line bg-surface rounded-xl border shadow-xs;
 }
 
 @layer base {

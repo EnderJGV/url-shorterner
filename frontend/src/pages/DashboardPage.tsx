@@ -1,14 +1,17 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { CalendarClock, Link2, MousePointerClick, Sigma, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { getOverview, type StatsDays } from '../api/links'
 import { ExportButton } from '../components/ExportButton'
 import { Panel } from '../components/Panel'
 import { RankedBars } from '../components/RankedBars'
-import { PeriodPicker, QueryView, StatsCharts, Tiles } from '../components/StatsView'
+import { QueryView, StatsSkeleton } from '../components/QueryView'
+import { PeriodPicker, StatsCharts } from '../components/StatsCharts'
+import { Tiles } from '../components/Tiles'
 import { formatShortDateTime, formatNumber } from '../format'
 import { routes } from '../hooks/useHashRoute'
 
-export function DashboardPage() {
+export function DashboardPage({ name }: { name: string }) {
   const [days, setDays] = useState<StatsDays>(30)
   const overview = useQuery({
     queryKey: ['overview', days],
@@ -21,7 +24,7 @@ export function DashboardPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-muted mt-1 text-sm">Acessos de todos os seus links.</p>
+          <p className="text-muted mt-1 text-sm">Olá, {name.split(' ')[0]}. Veja como estão os seus links.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PeriodPicker value={days} onChange={setDays} />
@@ -29,19 +32,32 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <QueryView query={overview}>
+      <QueryView query={overview} skeleton={<StatsSkeleton />}>
         {(data) => (
           <>
             <Tiles
               items={[
-                { label: 'Acessos no período', value: formatNumber(data.period_total) },
-                { label: 'Acessos no total', value: formatNumber(data.total) },
-                { label: 'Links ativos', value: `${formatNumber(data.links_active)} de ${formatNumber(data.links_total)}` },
-                { label: 'Último acesso', value: data.last_access ? formatShortDateTime(data.last_access) : 'Nenhum' },
+                {
+                  label: 'Acessos no período',
+                  value: formatNumber(data.period_total),
+                  icon: MousePointerClick,
+                  compare: { current: data.period_total, previous: data.previous_total, days: data.by_day.length },
+                },
+                { label: 'Acessos no total', value: formatNumber(data.total), icon: Sigma },
+                {
+                  label: 'Links ativos',
+                  value: `${formatNumber(data.links_active)} de ${formatNumber(data.links_total)}`,
+                  icon: Link2,
+                },
+                {
+                  label: 'Último acesso',
+                  value: data.last_access ? formatShortDateTime(data.last_access) : 'Nenhum',
+                  icon: CalendarClock,
+                },
               ]}
             />
             <StatsCharts stats={data}>
-              <Panel title="Links mais acessados">
+              <Panel title="Links mais acessados" icon={Trophy}>
                 <RankedBars
                   items={data.top_links.map(({ code, clicks }) => ({
                     label: `/${code}`,

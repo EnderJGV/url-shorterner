@@ -23,12 +23,12 @@ function expiryText({ expires_at, status }: LinkDetails) {
 
 export function LinkList({ links }: { links: LinkDetails[] }) {
   return (
-    <ul className="border-line bg-surface divide-line divide-y rounded-xl border">
+    <ul className="card divide-line divide-y">
       {links.map((link) => {
         const url = shortUrl(link.code)
         const expiry = expiryText(link)
         return (
-          <li key={link.code} className="flex flex-col gap-2 p-4 sm:px-5 lg:flex-row lg:items-center lg:gap-5">
+          <li key={link.code} className="hover:bg-bg/60 flex transition-colors first:rounded-t-xl last:rounded-b-xl flex-col gap-2 p-4 sm:px-5 lg:flex-row lg:items-center lg:gap-5">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <a
@@ -46,6 +46,14 @@ export function LinkList({ links }: { links: LinkDetails[] }) {
             <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
               <div className="text-sm tabular-nums lg:text-right">
                 <p>{clicksText(link)}</p>
+                {link.max_clicks !== null && (
+                  <div className="bg-line mt-1.5 mb-1 h-1.5 w-32 rounded-full lg:ml-auto" aria-hidden>
+                    <div
+                      className="bg-chart h-full rounded-full"
+                      style={{ width: `${Math.min(link.clicks / link.max_clicks, 1) * 100}%` }}
+                    />
+                  </div>
+                )}
                 {expiry && <p className="text-muted">{expiry}</p>}
               </div>
               <div className="flex">

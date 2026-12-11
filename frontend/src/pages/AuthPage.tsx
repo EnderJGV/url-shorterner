@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { login, register as createAccount } from '../api/auth'
 import { Field } from '../components/Field'
+import { ShortenIllustration } from '../components/ShortenIllustration'
 import { setUser } from '../queryClient'
 import { loginSchema, registerSchema, type AuthValues } from '../schemas/auth'
 
@@ -25,6 +26,9 @@ export function AuthPage() {
           <img src="/favicon.svg" alt="" className="size-7" />
           URL Shortener
         </p>
+        <div className="py-10 max-md:hidden">
+          <ShortenIllustration />
+        </div>
         <div className="max-md:hidden">
           <p className="max-w-sm text-4xl font-semibold tracking-tight text-balance">Links curtos, do seu jeito.</p>
           <p className="text-sidebar-muted mt-4 max-w-sm text-pretty">

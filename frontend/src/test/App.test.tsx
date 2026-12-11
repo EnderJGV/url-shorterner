@@ -23,6 +23,12 @@ const old: LinkDetails = { ...promo, code: 'antigo', original_url: 'https://velh
 const stats: Stats = {
   total: 12,
   period_total: 10,
+  previous_total: 8,
+  by_hour: [
+    { weekday: 5, hour: 14, clicks: 7 },
+    { weekday: 1, hour: 9, clicks: 3 },
+  ],
+  region_provider: 'dbip',
   last_access: '2026-12-11T15:00:00Z',
   by_day: [
     { date: '2026-12-09', clicks: 3 },
@@ -56,7 +62,7 @@ const overview: Overview = {
   links_active: 3,
   top_links: [{ code: 'promo', original_url: 'https://exemplo.com/', clicks: 8 }],
 }
-const noClicks = { period_total: 0, by_day: stats.by_day.map((day) => ({ ...day, clicks: 0 })), devices: [] }
+const noClicks = { period_total: 0, by_day: stats.by_day.map((day) => ({ ...day, clicks: 0 })), devices: [], by_hour: [] }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 const ana = { name: 'Ana', email: 'ana@exemplo.com' }
@@ -103,7 +109,8 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
 type User = ReturnType<typeof userEvent.setup>
 
 async function submit(user: User, url = 'exemplo.com') {
-  await user.click(await screen.findByRole('button', { name: 'Novo link' }))
+  const menu = await screen.findByRole('complementary')
+  await user.click(within(menu).getByRole('link', { name: 'Novo link' }))
   if (url) await user.type(screen.getByLabelText('URL original'), url)
   await user.click(screen.getByRole('button', { name: 'Encurtar' }))
 }
@@ -188,8 +195,10 @@ describe('Menu', () => {
   it.each([
     ['', { page: 'dashboard' }],
     ['#/outra', { page: 'dashboard' }],
-    ['#/links', { page: 'links' }],
-    ['#/links/', { page: 'links' }],
+    ['#/links', { page: 'links', creating: false }],
+    ['#/links/', { page: 'links', creating: false }],
+    ['#/novo', { page: 'links', creating: true }],
+    ['#/links/novo', { page: 'link', code: 'novo' }],
     ['#/links/a_b-1', { page: 'link', code: 'a_b-1' }],
   ])('entende o endereço "%s"', (hash, route) => expect(parseRoute(hash)).toEqual(route))
 })
@@ -239,6 +248,47 @@ describe('Dashboard', () => {
     ok = true
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(await screen.findByText('3 de 4')).toBeInTheDocument()
+  })
+})
+
+describe('Comparação, horários e avisos', () => {
+  it('compara com o período anterior', async () => {
+    setup('')
+    expect(await screen.findByText('+25%')).toBeInTheDocument()
+    expect(screen.getByText(/em relação aos 3 dias anteriores/)).toBeInTheDocument()
+  })
+
+  it('não inventa percentual quando não havia acessos antes', async () => {
+    setup('', { overview: () => json(200, { ...overview, previous_total: 0 }) })
+    expect(await screen.findByText('Sem acessos nos 3 dias anteriores')).toBeInTheDocument()
+  })
+
+  it('mostra o horário de pico e o resumo por dia', async () => {
+    setup('')
+    expect(await screen.findByText('sexta, das 14h às 15h: 7 acessos')).toBeInTheDocument()
+    expect(screen.getByText('3,3 por dia')).toBeInTheDocument()
+    const row = screen.getByRole('row', { name: /segunda/ })
+    expect(within(row).getAllByRole('cell')[9]).toHaveTextContent('3')
+  })
+
+  it('mostra o crédito da base em uso', async () => {
+    setup('', { overview: () => json(200, { ...overview, region_provider: 'maxmind' }) })
+    expect(await screen.findByRole('link', { name: /MaxMind/ })).toHaveAttribute('href', 'https://www.maxmind.com')
+  })
+
+  it('ordena pelos mais acessados', async () => {
+    const { user } = setup('#/links')
+    const codes = () => screen.getAllByRole('listitem').map((item) => /\/(promo|antigo)/.exec(item.textContent!)?.[1])
+    await screen.findByText('/promo')
+    expect(codes().filter(Boolean)).toEqual(['promo', 'antigo'])
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ordenar' }), 'Mais acessados')
+    expect(codes().filter(Boolean)).toEqual(['antigo', 'promo'])
+  })
+
+  it('confirma as ações com um aviso', async () => {
+    const { user } = setup('#/links', { patch: () => json(200, { ...promo, is_active: false, status: 'paused' }) })
+    await user.click(await screen.findByRole('button', { name: 'Pausar promo' }))
+    expect(await screen.findByText('/promo foi pausado')).toBeInTheDocument()
   })
 })
 

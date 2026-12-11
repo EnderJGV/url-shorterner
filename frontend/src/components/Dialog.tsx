@@ -20,7 +20,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
         event.preventDefault()
         onClose()
       }}
-      className="border-line bg-surface text-ink m-auto w-120 max-w-[calc(100vw-2rem)] rounded-xl border p-5 backdrop:bg-black/60 sm:p-6"
+      className="border-line bg-surface text-ink m-auto w-120 max-w-[calc(100vw-2rem)] animate-rise rounded-xl border p-5 shadow-xl backdrop:bg-black/60 sm:p-6"
     >
       <div className="mb-5 flex items-center justify-between gap-4">
         <h2 id={titleId} className="min-w-0 font-semibold break-words">

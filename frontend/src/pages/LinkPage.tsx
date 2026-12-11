@@ -1,14 +1,17 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowLeft, CalendarClock, CalendarPlus, ExternalLink, MousePointerClick, SearchX, Sigma } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, getLink, getLinkStats, type StatsDays } from '../api/links'
 import { CampaignButton } from '../components/CampaignButton'
 import { CopyButton } from '../components/CopyButton'
+import { EmptyState } from '../components/EmptyState'
 import { ExportButton } from '../components/ExportButton'
 import { LinkActions } from '../components/LinkActions'
 import { LinkStatus } from '../components/LinkStatus'
 import { QrButton } from '../components/QrButton'
-import { PeriodPicker, QueryView, StatsCharts, Tiles } from '../components/StatsView'
+import { QueryView, StatsSkeleton } from '../components/QueryView'
+import { PeriodPicker, StatsCharts } from '../components/StatsCharts'
+import { Tiles } from '../components/Tiles'
 import { displayUrl, shortUrl } from '../config'
 import { formatDate, formatNumber, formatShortDateTime } from '../format'
 import { routes } from '../hooks/useHashRoute'
@@ -56,9 +59,9 @@ export function LinkPage({ code }: { code: string }) {
       </div>
 
       {missing ? (
-        <p className="border-line text-muted rounded-xl border border-dashed px-4 py-14 text-center text-sm">
-          Este link não existe. Confira o código e tente de novo.
-        </p>
+        <EmptyState icon={SearchX} title="Este link não existe">
+          Confira o código e tente de novo.
+        </EmptyState>
       ) : (
         <>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -72,15 +75,28 @@ export function LinkPage({ code }: { code: string }) {
               </div>
             )}
           </div>
-          <QueryView query={stats}>
+          <QueryView query={stats} skeleton={<StatsSkeleton />}>
             {(data) => (
               <>
                 <Tiles
                   items={[
-                    { label: 'Acessos no período', value: formatNumber(data.period_total) },
-                    { label: 'Acessos no total', value: formatNumber(data.total) },
-                    { label: 'Último acesso', value: data.last_access ? formatShortDateTime(data.last_access) : 'Nenhum' },
-                    { label: 'Criado em', value: link.data ? formatDate(link.data.created_at) : '…' },
+                    {
+                      label: 'Acessos no período',
+                      value: formatNumber(data.period_total),
+                      icon: MousePointerClick,
+                      compare: { current: data.period_total, previous: data.previous_total, days: data.by_day.length },
+                    },
+                    { label: 'Acessos no total', value: formatNumber(data.total), icon: Sigma },
+                    {
+                      label: 'Último acesso',
+                      value: data.last_access ? formatShortDateTime(data.last_access) : 'Nenhum',
+                      icon: CalendarClock,
+                    },
+                    {
+                      label: 'Criado em',
+                      value: link.data ? formatDate(link.data.created_at) : '…',
+                      icon: CalendarPlus,
+                    },
                   ]}
                 />
                 <StatsCharts stats={data} />

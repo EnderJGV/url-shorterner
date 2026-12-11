@@ -52,7 +52,7 @@ export function LinkForm({ onCreated }: { onCreated: (link: Link) => void }) {
   const generalError = isFieldError ? null : error?.message
 
   return (
-    <form onSubmit={onSubmit} noValidate className="border-line bg-surface rounded-xl border p-4 sm:p-6">
+    <form onSubmit={onSubmit} noValidate className="card p-4 sm:p-6">
       <label htmlFor="original_url" className="text-sm font-medium">
         URL original
       </label>
