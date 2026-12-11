@@ -67,6 +67,36 @@ def test_compares_with_the_previous_period(client):
     assert stats["previous_total"] == 2
 
 
+def test_custom_period_with_previous_of_same_size(client):
+    create(client, "datas")
+    day = datetime(2026, 3, 10, 15, tzinfo=timezone.utc)
+    add_clicks("datas", day, day, day - timedelta(days=1), day - timedelta(days=4), day - timedelta(days=7))
+    stats = client.get("/api/links/datas/stats", params={"start": "2026-03-08", "end": "2026-03-10"}).json()
+    assert [entry["date"] for entry in stats["by_day"]] == ["2026-03-08", "2026-03-09", "2026-03-10"]
+    assert [entry["clicks"] for entry in stats["by_day"]] == [0, 1, 2]
+    # Período anterior: os 3 dias antes, de 5 a 7 de março
+    assert (stats["period_total"], stats["previous_total"]) == (3, 1)
+
+    csv_text = client.get("/api/clicks.csv", params={"start": "2026-03-10", "end": "2026-03-10"}).text
+    assert len(csv_text.strip().splitlines()) == 3
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"start": "2026-03-10"},
+        {"end": "2026-03-10"},
+        {"start": "2026-03-10", "end": "2026-03-01"},
+        {"start": "2024-01-01", "end": "2026-01-01"},
+        {"start": "10/03/2026", "end": "2026-03-11"},
+    ],
+)
+def test_invalid_custom_period_returns_422(client, params):
+    create(client, "datas")
+    assert client.get("/api/links/datas/stats", params=params).status_code == 422
+    assert client.get("/api/stats", params=params).status_code == 422
+
+
 def test_hours_follow_the_timezone(client):
     create(client, "horas")
     # Uma segunda-feira recente, às 9h em São Paulo

@@ -2,13 +2,12 @@
 import csv
 import io
 from collections.abc import Iterator
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models import ClickLog, Link
-from app.stats import device, period_start
+from app.stats import Period, device
 
 HEADER = [
     "data", "link", "destino", "aparelho", "pais", "estado", "cidade", "origem",
@@ -24,12 +23,12 @@ def _safe(value: str | None) -> str:
     return f"'{value}" if value and value[0] in "=+-@" else value or ""
 
 
-def clicks_csv(workspace_id: int, days: int, tz: ZoneInfo, link_id: int | None) -> Iterator[str]:
+def clicks_csv(workspace_id: int, period: Period, link_id: int | None) -> Iterator[str]:
     """Em partes, para não carregar todos os acessos na memória."""
     query = (
         select(ClickLog, Link.code, Link.original_url, device)
         .join(Link, ClickLog.link_id == Link.id)
-        .where(Link.workspace_id == workspace_id, ClickLog.accessed_at >= period_start(days, tz))
+        .where(Link.workspace_id == workspace_id, period.contains(ClickLog.accessed_at))
         .order_by(ClickLog.accessed_at.desc(), ClickLog.id.desc())
     )
     if link_id is not None:
@@ -48,7 +47,7 @@ def clicks_csv(workspace_id: int, days: int, tz: ZoneInfo, link_id: int | None) 
                     click.utm_source, click.utm_medium, click.utm_campaign,
                 ]
                 writer.writerow([
-                    click.accessed_at.astimezone(tz).strftime("%Y-%m-%d %H:%M:%S"),
+                    click.accessed_at.astimezone(period.tz).strftime("%Y-%m-%d %H:%M:%S"),
                     _safe(code), original_url, DEVICES[device_name], *map(_safe, details),
                 ])
             yield buffer.getvalue()

@@ -1,6 +1,6 @@
 import { ChartColumn, Clock, Megaphone, MonitorSmartphone, MousePointerClick, Share2 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { Stats, StatsDays } from '../api/links'
+import type { Stats } from '../api/links'
 import { campaignItems, deviceItems, sourceItems } from '../labels'
 import { DailyChart } from './DailyChart'
 import { EmptyState } from './EmptyState'
@@ -8,17 +8,6 @@ import { HourHeatmap } from './HourHeatmap'
 import { Panel } from './Panel'
 import { PlacesPanel } from './PlacesPanel'
 import { RankedBars } from './RankedBars'
-import { Segmented } from './Segmented'
-
-const PERIODS: { value: StatsDays; label: string }[] = [
-  { value: 7, label: '7 dias' },
-  { value: 30, label: '30 dias' },
-  { value: 90, label: '90 dias' },
-]
-
-export function PeriodPicker(props: { value: StatsDays; onChange: (days: StatsDays) => void }) {
-  return <Segmented label="Período" options={PERIODS} {...props} />
-}
 
 /**
  * Gráficos de um período, em grade: 1 coluna no celular, 2 em telas médias e 3 nas grandes.

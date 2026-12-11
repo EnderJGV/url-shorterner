@@ -1,21 +1,22 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { CalendarClock, Link2, MousePointerClick, Sigma, Trophy } from 'lucide-react'
 import { useState } from 'react'
-import { getOverview, type StatsDays } from '../api/links'
+import { getOverview, type StatsPeriod } from '../api/links'
 import { ExportButton } from '../components/ExportButton'
 import { Panel } from '../components/Panel'
 import { RankedBars } from '../components/RankedBars'
 import { QueryView, StatsSkeleton } from '../components/QueryView'
-import { PeriodPicker, StatsCharts } from '../components/StatsCharts'
+import { PeriodPicker } from '../components/PeriodPicker'
+import { StatsCharts } from '../components/StatsCharts'
 import { Tiles } from '../components/Tiles'
 import { formatShortDateTime, formatNumber } from '../format'
 import { routes } from '../hooks/useHashRoute'
 
 export function DashboardPage({ name }: { name: string }) {
-  const [days, setDays] = useState<StatsDays>(30)
+  const [period, setPeriod] = useState<StatsPeriod>({ days: 30 })
   const overview = useQuery({
-    queryKey: ['overview', days],
-    queryFn: ({ signal }) => getOverview(days, signal),
+    queryKey: ['overview', period],
+    queryFn: ({ signal }) => getOverview(period, signal),
     placeholderData: keepPreviousData,
   })
 
@@ -27,8 +28,8 @@ export function DashboardPage({ name }: { name: string }) {
           <p className="text-muted mt-1 text-sm">Olá, {name.split(' ')[0]}. Veja como estão os seus links.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <PeriodPicker value={days} onChange={setDays} />
-          <ExportButton days={days} />
+          <PeriodPicker value={period} onChange={setPeriod} />
+          <ExportButton period={period} />
         </div>
       </div>
 

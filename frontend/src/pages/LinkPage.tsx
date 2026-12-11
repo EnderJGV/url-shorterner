@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, CalendarClock, CalendarPlus, ExternalLink, MousePointerClick, SearchX, Sigma } from 'lucide-react'
 import { useState } from 'react'
-import { ApiError, getLink, getLinkStats, type StatsDays } from '../api/links'
+import { ApiError, getLink, getLinkStats, type StatsPeriod } from '../api/links'
 import { CampaignButton } from '../components/CampaignButton'
 import { CopyButton } from '../components/CopyButton'
 import { EmptyState } from '../components/EmptyState'
@@ -10,18 +10,19 @@ import { LinkActions } from '../components/LinkActions'
 import { LinkStatus } from '../components/LinkStatus'
 import { QrButton } from '../components/QrButton'
 import { QueryView, StatsSkeleton } from '../components/QueryView'
-import { PeriodPicker, StatsCharts } from '../components/StatsCharts'
+import { PeriodPicker } from '../components/PeriodPicker'
+import { StatsCharts } from '../components/StatsCharts'
 import { Tiles } from '../components/Tiles'
 import { displayUrl, shortUrl } from '../config'
 import { formatDate, formatNumber, formatShortDateTime } from '../format'
 import { routes } from '../hooks/useHashRoute'
 
 export function LinkPage({ code }: { code: string }) {
-  const [days, setDays] = useState<StatsDays>(30)
+  const [period, setPeriod] = useState<StatsPeriod>({ days: 30 })
   const link = useQuery({ queryKey: ['links', code], queryFn: ({ signal }) => getLink(code, signal) })
   const stats = useQuery({
-    queryKey: ['links', code, 'stats', days],
-    queryFn: ({ signal }) => getLinkStats(code, days, signal),
+    queryKey: ['links', code, 'stats', period],
+    queryFn: ({ signal }) => getLinkStats(code, period, signal),
     placeholderData: keepPreviousData,
   })
   const missing = link.error instanceof ApiError && link.error.status === 404
@@ -66,8 +67,8 @@ export function LinkPage({ code }: { code: string }) {
         <>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <PeriodPicker value={days} onChange={setDays} />
-              <ExportButton days={days} code={code} />
+              <PeriodPicker value={period} onChange={setPeriod} />
+              <ExportButton period={period} code={code} />
             </div>
             {link.data && (
               <div className="flex flex-wrap gap-2 max-sm:w-full">

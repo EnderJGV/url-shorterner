@@ -9,8 +9,9 @@ import { LinkActions } from './LinkActions'
 import { LinkStatus } from './LinkStatus'
 import { QrButton } from './QrButton'
 
-// Link | Cliques | Datas | Ações. A mesma grade alinha o cabeçalho e as linhas
-const COLUMNS = 'lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(10rem,1fr)_auto] lg:items-center lg:gap-6'
+// Link | Cliques | Datas | Ações. Cada linha é uma grade própria: as larguras precisam ser as mesmas do
+// cabeçalho, por isso as ações têm largura fixa
+const COLUMNS = 'lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(10rem,1fr)_14rem] lg:items-center lg:gap-6'
 
 function expiryText({ expires_at, status }: LinkDetails) {
   if (!expires_at) return null
@@ -31,7 +32,7 @@ function hostOf(url: string) {
 function Clicks({ link }: { link: LinkDetails }) {
   const { clicks, max_clicks } = link
   return (
-    <div className="tabular-nums">
+    <div className="tabular-nums lg:text-center">
       <p className="text-sm">
         <span className="font-semibold">{formatNumber(clicks)}</span>
         <span className="text-muted">
@@ -39,7 +40,7 @@ function Clicks({ link }: { link: LinkDetails }) {
         </span>
       </p>
       {max_clicks !== null && (
-        <div className="bg-line mt-1.5 h-1.5 w-full max-w-40 rounded-full" aria-hidden>
+        <div className="bg-line mt-1.5 h-1.5 w-full max-w-40 rounded-full lg:mx-auto" aria-hidden>
           <div
             className="bg-chart h-full rounded-full"
             style={{ width: `${Math.min(clicks / max_clicks, 1) * 100}%` }}
@@ -67,8 +68,8 @@ export function LinkList({ links }: { links: LinkDetails[] }) {
         aria-hidden
       >
         <span>Link</span>
-        <span>Cliques</span>
-        <span>Datas</span>
+        <span className="text-center">Cliques</span>
+        <span className="text-center">Datas</span>
         <span className="sr-only">Ações</span>
       </div>
       <ul className="divide-line divide-y">
@@ -108,13 +109,13 @@ export function LinkList({ links }: { links: LinkDetails[] }) {
 
               <div className="flex items-end justify-between gap-4 pl-13.5 lg:contents">
                 <Clicks link={link} />
-                <div className="text-muted text-right text-xs lg:text-left">
+                <div className="text-muted text-right text-xs lg:text-center">
                   <p>Criado em {formatDate(link.created_at)}</p>
                   {expiry && <p className="mt-0.5">{expiry}</p>}
                 </div>
               </div>
 
-              <div className="-ml-2 flex flex-wrap pl-13.5 lg:ml-0 lg:pl-0">
+              <div className="-ml-2 flex flex-wrap pl-13.5 lg:ml-0 lg:justify-end lg:pl-0">
                 <CopyButton text={url} iconOnly />
                 <QrButton code={link.code} iconOnly />
                 <LinkActions link={link} iconOnly />

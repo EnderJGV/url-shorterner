@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
 import type { Stats } from '../api/links'
 import { formatClicks, formatNumber } from '../format'
@@ -107,21 +108,37 @@ export function DailyChart({ days }: { days: Stats['by_day'] }) {
         ))}
       </div>
 
-      <details className="mt-4 text-sm">
-        <summary className="text-muted hover:text-ink w-fit cursor-pointer">Ver em tabela</summary>
-        <div className="border-line mt-3 max-h-64 overflow-y-auto border-y">
+      <details className="group mt-5 text-sm">
+        <summary className="text-muted hover:text-ink inline-flex cursor-pointer list-none items-center gap-1.5 font-medium select-none [&::-webkit-details-marker]:hidden">
+          <ChevronRight size={16} className="transition-transform group-open:rotate-90" aria-hidden />
+          Ver em tabela
+        </summary>
+        <div className="border-line mt-3 max-h-72 overflow-y-auto rounded-lg border">
           <table className="w-full tabular-nums">
-            <thead className="text-muted text-left">
+            <thead className="bg-bg text-muted sticky top-0 text-left text-xs tracking-wide uppercase">
               <tr>
-                <th className="py-2 font-medium">Dia</th>
-                <th className="py-2 text-right font-medium">Acessos</th>
+                <th className="px-4 py-2.5 font-medium">Dia</th>
+                <th className="w-1/2 px-4 py-2.5 font-medium">
+                  <span className="sr-only">Proporção</span>
+                </th>
+                <th className="px-4 py-2.5 text-right font-medium">Acessos</th>
               </tr>
             </thead>
             <tbody className="divide-line divide-y">
               {[...days].reverse().map((day) => (
-                <tr key={day.date}>
-                  <td className="py-2">{longDate.format(parse(day.date))}</td>
-                  <td className="py-2 text-right">{formatNumber(day.clicks)}</td>
+                <tr key={day.date} className="hover:bg-bg/60">
+                  <td className="px-4 py-2.5 whitespace-nowrap">{longDate.format(parse(day.date))}</td>
+                  <td className="px-4 py-2.5" aria-hidden>
+                    <div className="bg-line h-1.5 rounded-full">
+                      <div
+                        className="bg-chart h-full rounded-full"
+                        style={{ width: `${(day.clicks / Math.max(best.clicks, 1)) * 100}%` }}
+                      />
+                    </div>
+                  </td>
+                  <td className={`px-4 py-2.5 text-right ${day.clicks ? 'font-medium' : 'text-muted'}`}>
+                    {formatNumber(day.clicks)}
+                  </td>
                 </tr>
               ))}
             </tbody>

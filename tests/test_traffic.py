@@ -1,4 +1,5 @@
 import csv
+import re
 import io
 
 import pytest
@@ -143,7 +144,7 @@ def test_csv_export(client, monkeypatch):
     client.get("/outro")
 
     response = client.get("/api/clicks.csv", params={"code": "promo", "tz": "America/Sao_Paulo"})
-    assert 'filename="acessos-promo-30-dias.csv"' in response.headers["content-disposition"]
+    assert re.search(r'filename="acessos-promo-[\d-]+-a-[\d-]+\.csv"', response.headers["content-disposition"])
     [row] = read_csv(response)
     assert (row["link"], row["estado"], row["aparelho"]) == ("promo", "São Paulo", "Celular")
     assert row["utm_campaign"].startswith("'=HYPERLINK")

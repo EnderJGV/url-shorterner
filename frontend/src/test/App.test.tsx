@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { LinkDetails, Overview, Stats } from '../api/links'
@@ -259,6 +259,37 @@ describe('Comparação, horários e avisos', () => {
     setup('')
     expect(await screen.findByText('+25%')).toBeInTheDocument()
     expect(screen.getByText(/em relação aos 3 dias anteriores/)).toBeInTheDocument()
+  })
+
+  it('busca um período com datas escolhidas e exporta o mesmo período', async () => {
+    const { user, fetchMock } = setup('')
+    await user.click(await screen.findByRole('button', { name: 'Personalizado' }))
+    const form = within(screen.getByRole('form', { name: 'Período personalizado' }))
+    fireEvent.change(form.getByLabelText('De'), { target: { value: '2026-03-01' } })
+    fireEvent.change(form.getByLabelText('Até'), { target: { value: '2026-03-15' } })
+    await user.click(form.getByRole('button', { name: 'Aplicar' }))
+
+    const url = new URL(fetchMock.mock.calls.at(-1)![0], 'http://localhost')
+    expect([url.searchParams.get('start'), url.searchParams.get('end'), url.searchParams.get('days')]).toEqual([
+      '2026-03-01',
+      '2026-03-15',
+      null,
+    ])
+    expect(screen.getByRole('button', { name: '01/03 a 15/03' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '30 dias' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('link', { name: 'Exportar' }).getAttribute('href')).toContain('start=2026-03-01')
+  })
+
+  it('não aceita a data final antes da inicial', async () => {
+    const { user } = setup('')
+    await user.click(await screen.findByRole('button', { name: 'Personalizado' }))
+    const form = within(screen.getByRole('form', { name: 'Período personalizado' }))
+    fireEvent.change(form.getByLabelText('De'), { target: { value: '2026-03-15' } })
+    fireEvent.change(form.getByLabelText('Até'), { target: { value: '2026-03-01' } })
+    await user.click(form.getByRole('button', { name: 'Aplicar' }))
+    expect(form.getByRole('alert')).toHaveTextContent('A data inicial precisa vir antes da final.')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('form', { name: 'Período personalizado' })).not.toBeInTheDocument()
   })
 
   it('não inventa percentual quando não havia acessos antes', async () => {

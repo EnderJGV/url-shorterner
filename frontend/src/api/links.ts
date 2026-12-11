@@ -107,6 +107,8 @@ export const deleteLink = (code: string) =>
   request<void>(`/api/links/${encodeURIComponent(code)}`, { method: 'DELETE' })
 
 export type StatsDays = 7 | 30 | 90
+/** Os últimos dias, contando hoje, ou datas escolhidas (AAAA-MM-DD, inclusive). */
+export type StatsPeriod = { days: StatsDays } | { start: string; end: string }
 export type Device = 'mobile' | 'tablet' | 'desktop' | 'bot' | 'unknown'
 
 export interface Stats {
@@ -135,20 +137,21 @@ export interface Overview extends Stats {
 
 export const listLinks = (signal?: AbortSignal) => request<LinkDetails[]>('/api/links', { signal })
 
-const statsQuery = (days: StatsDays) => {
+const statsQuery = (period: StatsPeriod) => {
   // O fuso define em que dia cada acesso é contado
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
-  return new URLSearchParams({ days: String(days), tz })
+  const range = 'days' in period ? { days: String(period.days) } : period
+  return new URLSearchParams({ ...range, tz })
 }
 
-export const getLinkStats = (code: string, days: StatsDays, signal?: AbortSignal) =>
-  request<Stats>(`/api/links/${encodeURIComponent(code)}/stats?${statsQuery(days)}`, { signal })
+export const getLinkStats = (code: string, period: StatsPeriod, signal?: AbortSignal) =>
+  request<Stats>(`/api/links/${encodeURIComponent(code)}/stats?${statsQuery(period)}`, { signal })
 
-export const getOverview = (days: StatsDays, signal?: AbortSignal) =>
-  request<Overview>(`/api/stats?${statsQuery(days)}`, { signal })
+export const getOverview = (period: StatsPeriod, signal?: AbortSignal) =>
+  request<Overview>(`/api/stats?${statsQuery(period)}`, { signal })
 
-export function clicksCsvUrl(days: StatsDays, code?: string) {
-  const query = statsQuery(days)
+export function clicksCsvUrl(period: StatsPeriod, code?: string) {
+  const query = statsQuery(period)
   if (code) query.set('code', code)
   return `${API_URL}/api/clicks.csv?${query}`
 }
