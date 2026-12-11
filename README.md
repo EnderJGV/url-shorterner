@@ -33,10 +33,13 @@
 - **Links curtos:** código aleatório de 6 caracteres, gerado com o módulo `secrets`.
 - **Alias personalizado:** escolha o final do link, como `/meu-link`.
 - **Expiração flexível:** por data, por número de cliques ou pelos dois.
-- **Registro de acessos:** data e user agent de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
+- **Registro de acessos:** data, aparelho, região e origem de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
 - **Validação na entrada:** URLs inválidas, datas passadas e aliases reservados são recusados com mensagens claras.
 - **Contas:** cada pessoa entra com e-mail e senha e vê só os próprios links.
-- **Dashboard:** acessos por dia, links mais acessados e aparelhos, nos últimos 7, 30 ou 90 dias.
+- **Dashboard:** acessos por dia, links mais acessados, região, origem, campanha e aparelhos, em 7, 30 ou 90 dias.
+- **Links de campanha:** monte variações com UTM para saber se o acesso veio do Instagram, do WhatsApp ou do e-mail.
+- **Exportação:** baixe os acessos em CSV, pronto para abrir no Excel.
+- **Privacidade:** a região é descoberta no próprio servidor, e o IP de quem acessa nunca é gravado.
 - **Gestão de links:** criar, editar, pausar, excluir, buscar, copiar e gerar QR code.
 - **Destino editável:** troque a URL original sem mudar o link curto nem o QR code já impresso.
 - **Interface web:** tema claro e escuro, pronta para celular.
@@ -92,7 +95,15 @@ uv run fastapi dev src/app/main.py
 
 Ao iniciar, a API aplica as [migrações](#migrações) que faltarem.
 
-**5. Em outro terminal, inicie a interface web**
+**5. Opcional: baixe a base de regiões** (cerca de 60 MB) e reinicie a API
+
+```bash
+uv run scripts/download_geoip.py
+```
+
+Sem ela, tudo funciona, mas os acessos são gravados sem país, estado e cidade.
+
+**6. Em outro terminal, inicie a interface web**
 
 ```bash
 cd frontend
@@ -122,6 +133,7 @@ Para parar o banco sem perder os dados, use `docker compose down`.
 | `CORS_ORIGINS` | Endereços do site, separados por vírgula, se ele estiver em outro domínio | vazio |
 | `COOKIE_SECURE` | Use `true` quando o site estiver em HTTPS | `false` |
 | `ALLOW_SIGNUP` | `false` impede a criação de novas contas | `true` |
+| `GEOIP_DB_PATH` | Arquivo com a base de regiões | `data/geoip.mmdb` |
 
 As variáveis da interface são opcionais e estão em [`frontend/.env.example`](frontend/.env.example).
 
@@ -145,6 +157,19 @@ uv run alembic revision --autogenerate --rev-id 0003 -m "o que mudou"
 Revise o arquivo criado em `migrations/versions/`. Ele é aplicado quando a API inicia ou com `uv run alembic upgrade head`.
 Antes de migrar um banco com dados importantes, faça uma cópia com `pg_dump`.
 
+### Região e origem dos acessos
+
+- **Base de regiões:** [DB-IP City Lite](https://db-ip.com/db/lite.php), gratuita, com licença CC BY 4.0. É atualizada todo
+  mês: rode `uv run scripts/download_geoip.py` de novo para renovar.
+- **Precisão:** o país costuma estar certo, mas a cidade pode errar, e VPN ou rede móvel distorcem o resultado. Acessos
+  do próprio computador ou da rede local não têm região.
+- **Atrás de um proxy** (Nginx, Caddy, Cloudflare), defina `FORWARDED_ALLOW_IPS` no ambiente da API com o IP do proxy. Sem
+  isso, todos os acessos parecem vir dele. Não use `*` se a API também for acessível diretamente: qualquer pessoa
+  poderia inventar o próprio IP.
+- **Origem:** vem do `utm_source`, do site anterior ou do navegador embutido do aplicativo, nessa ordem. Do site, só o
+  domínio é gravado.
+- **UTM:** os parâmetros `utm_*` colocados no link curto são registrados e repassados ao destino.
+
 ## API
 
 As rotas em `/api/links` e `/api/stats` exigem login. Para usar o `curl`, entre uma vez e guarde o cookie:
@@ -164,8 +189,9 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `GET` | `/api/links/{code}` | Mostra o status e os cliques, sem contar como acesso |
 | `PATCH` | `/api/links/{code}` | Edita, pausa ou reativa um link |
 | `DELETE` | `/api/links/{code}` | Exclui o link e os acessos dele |
-| `GET` | `/api/links/{code}/stats` | Acessos de um link por dia e por aparelho |
+| `GET` | `/api/links/{code}/stats` | Acessos de um link por dia, aparelho, região, origem e campanha |
 | `GET` | `/api/stats` | Acessos de todos os seus links somados, com os mais acessados |
+| `GET` | `/api/clicks.csv` | Baixa os acessos do período. Com `code`, só os de um link |
 | `GET` | `/{code}` | Redireciona para a URL original |
 
 ### Criar um link
@@ -239,8 +265,9 @@ curl -b cookies.txt "http://127.0.0.1:8000/api/links/meu-link/stats?days=7&tz=Am
 | `days` | `7`, `30` ou `90`, contando hoje | `30` |
 | `tz` | Fuso que define em que dia cada acesso é contado | `UTC` |
 
-A resposta traz `total`, `period_total`, `last_access`, `by_day` e `devices`. Os aparelhos são estimados pelo user
-agent, e `bot` reúne robôs e prévias automáticas de link, como as do WhatsApp.
+A resposta traz `total`, `period_total`, `last_access`, `by_day`, `devices`, `countries`, `regions`, `cities`, `sources` e
+`campaigns`. Nas listas, nulo reúne os acessos sem aquela informação. Os aparelhos são estimados pelo user agent, e
+`bot` reúne robôs e prévias automáticas de link, como as do WhatsApp.
 
 ### Acessar um link
 
@@ -325,6 +352,13 @@ erDiagram
         int link_id FK
         timestamptz accessed_at
         varchar user_agent
+        varchar country
+        varchar region
+        varchar city
+        varchar source
+        varchar utm_source
+        varchar utm_medium
+        varchar utm_campaign
     }
 ```
 
@@ -341,17 +375,20 @@ erDiagram
 │       ├── pages/        # Dashboard, links e acessos de um link
 │       └── schemas/      # Validação do formulário
 ├── migrations/           # Versões do banco (Alembic)
-├── scripts/              # Troca de senha pelo terminal
+├── scripts/              # Troca de senha e download da base de regiões
 ├── src/app/              # API
 │   ├── auth.py           # Senhas e sessões
 │   ├── config.py         # Leitura do .env
 │   ├── database.py       # Conexão e sessão do banco
+│   ├── export.py         # Acessos em CSV
+│   ├── geo.py            # Região a partir do IP
 │   ├── main.py           # Início da API e redirecionamento
 │   ├── models.py         # Tabelas (SQLAlchemy)
 │   ├── routers/          # Rotas da conta e do painel
 │   ├── schemas.py        # Entrada e saída da API (Pydantic)
 │   ├── services.py       # Status, expiração e registro de cliques
 │   ├── stats.py          # Consultas dos gráficos
+│   ├── traffic.py        # Origem dos acessos e UTM
 │   └── utils.py          # Geração de códigos
 ├── tests/                # Testes da API
 ├── docker-compose.yml    # Banco PostgreSQL
@@ -376,7 +413,8 @@ erDiagram
 - [x] Migrações de banco com Alembic
 - [x] Integração contínua com GitHub Actions
 - [x] Contas com login
-- [ ] Região dos acessos
+- [x] Região, origem e campanha dos acessos
+- [x] Exportação em CSV
 - [ ] Limite de requisições
 - [ ] Cache de redirecionamentos
 - [ ] Imagem Docker da API e deploy
