@@ -1,0 +1,53 @@
+from datetime import datetime, timezone
+
+from pydantic import AwareDatetime, BaseModel, Field, HttpUrl, field_validator
+
+MAX_URL_LENGTH = 2048  # mesmo tamanho da coluna links.original_url
+RESERVED_ALIASES = {"docs", "redoc"}  # rotas do próprio FastAPI
+
+
+class LinkCreate(BaseModel):
+    original_url: HttpUrl
+    custom_alias: str | None = Field(
+        default=None, min_length=3, max_length=20, pattern="^[a-zA-Z0-9_-]+$"
+    )
+    expires_at: AwareDatetime | None = None
+    max_clicks: int | None = Field(default=None, gt=0)
+
+    # Exemplo fixo para o Swagger não preencher expires_at com a hora atual
+    model_config = {
+        "json_schema_extra": {
+            "examples": [{"original_url": "https://example.com", "custom_alias": "meu-link", "max_clicks": 5}]
+        }
+    }
+
+    @field_validator("original_url")
+    @classmethod
+    def original_url_must_fit_column(cls, value: HttpUrl) -> HttpUrl:
+        if len(str(value)) > MAX_URL_LENGTH:
+            raise ValueError(f"original_url deve ter no máximo {MAX_URL_LENGTH} caracteres")
+        return value
+
+    @field_validator("custom_alias")
+    @classmethod
+    def custom_alias_must_not_be_reserved(cls, value: str | None) -> str | None:
+        if value in RESERVED_ALIASES:
+            raise ValueError("custom_alias é reservado pela aplicação")
+        return value
+
+    @field_validator("expires_at")
+    @classmethod
+    def expires_at_must_be_future(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value <= datetime.now(timezone.utc):
+            raise ValueError("expires_at deve ser uma data futura")
+        return value
+
+
+class LinkResponse(BaseModel):
+    code: str
+    original_url: HttpUrl
+    expires_at: datetime | None
+    max_clicks: int | None
+    is_active: bool
+
+    model_config = {"from_attributes": True}
