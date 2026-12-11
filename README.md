@@ -2,7 +2,7 @@
 
 # URL Shortener
 
-**Encurtador de URLs com alias personalizado, expiração por data ou cliques e contagem de acessos.**
+**Encurtador de URLs com alias personalizado, expiração por data ou cliques e painel de acessos.**
 
 [![Python](https://img.shields.io/badge/Python-3.15+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
@@ -20,7 +20,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/tela-escura.png">
-  <img src="docs/tela-clara.png" alt="Tela com o formulário para encurtar, o link criado e a lista de links" width="800">
+  <img src="docs/tela-clara.png" alt="Dashboard com os totais, o gráfico de acessos por dia, os links mais acessados e os aparelhos" width="800">
 </picture>
 
 </div>
@@ -34,7 +34,9 @@
 - **Expiração flexível:** por data, por número de cliques ou pelos dois.
 - **Registro de acessos:** data e user agent de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
 - **Validação na entrada:** URLs inválidas, datas passadas e aliases reservados são recusados com mensagens claras.
-- **Interface web:** copiar, QR code, lista com status e cliques, tema claro e escuro, pronta para celular.
+- **Dashboard:** acessos por dia, links mais acessados e aparelhos, nos últimos 7, 30 ou 90 dias.
+- **Gestão de links:** criar, buscar, filtrar por status, copiar, gerar QR code e ver os acessos de cada link.
+- **Interface web:** tema claro e escuro, pronta para celular.
 - **Documentação interativa:** Swagger UI e ReDoc gerados a partir do código.
 
 ## Tecnologias
@@ -128,7 +130,10 @@ Os testes da API criam e usam um banco separado, `<DB_NAME>_test`, sem tocar nos
 | Método | Rota | Descrição |
 |---|---|---|
 | `POST` | `/links` | Cria um link curto |
+| `GET` | `/links` | Lista todos os links, do mais novo para o mais antigo |
 | `GET` | `/links/{code}` | Mostra o status e os cliques, sem contar como acesso |
+| `GET` | `/links/{code}/stats` | Acessos de um link por dia e por aparelho |
+| `GET` | `/api/stats` | Acessos de todos os links somados, com os mais acessados |
 | `GET` | `/{code}` | Redireciona para a URL original |
 
 ### Criar um link
@@ -175,6 +180,20 @@ curl http://127.0.0.1:8000/links/meu-link
 ```
 
 A resposta traz os campos acima e também `created_at`, `clicks` e `status` (`active` ou `expired`).
+
+### Consultar os acessos
+
+```bash
+curl "http://127.0.0.1:8000/links/meu-link/stats?days=7&tz=America/Sao_Paulo"
+```
+
+| Parâmetro | Regra | Padrão |
+|---|---|---|
+| `days` | `7`, `30` ou `90`, contando hoje | `30` |
+| `tz` | Fuso que define em que dia cada acesso é contado | `UTC` |
+
+A resposta traz `total`, `period_total`, `last_access`, `by_day` e `devices`. Os aparelhos são estimados pelo user
+agent, e `bot` reúne robôs e prévias automáticas de link, como as do WhatsApp.
 
 ### Acessar um link
 
@@ -243,8 +262,9 @@ erDiagram
 ├── frontend/             # Interface web (React)
 │   └── src/
 │       ├── api/          # Chamadas à API
-│       ├── components/   # Formulário, resultado, lista e QR code
-│       ├── hooks/        # Links salvos e tema
+│       ├── components/   # Menu, gráficos, formulário, lista e QR code
+│       ├── hooks/        # Rotas e tema
+│       ├── pages/        # Dashboard, links e acessos de um link
 │       └── schemas/      # Validação do formulário
 ├── src/app/              # API
 │   ├── config.py         # Leitura do .env
@@ -252,6 +272,7 @@ erDiagram
 │   ├── main.py           # Rotas e regras de expiração
 │   ├── models.py         # Tabelas (SQLAlchemy)
 │   ├── schemas.py        # Entrada e saída da API (Pydantic)
+│   ├── stats.py          # Consultas dos gráficos
 │   └── utils.py          # Geração de códigos
 ├── tests/                # Testes da API
 ├── docker-compose.yml    # Banco PostgreSQL
@@ -261,7 +282,7 @@ erDiagram
 ### Limitações conhecidas
 
 - Como o clique é gravado depois da resposta, acessos simultâneos podem passar um pouco de `max_clicks`.
-- Sem login, a lista de links fica só no navegador, e quem conhece um código pode ver os cliques dele.
+- Sem login, quem alcança a API vê todos os links e os acessos deles.
 - A API ainda não tem autenticação nem limite de requisições. Não a exponha na internet sem essas proteções.
 
 ## Roadmap
@@ -271,9 +292,10 @@ erDiagram
 - [x] Registro de acessos
 - [x] Interface web
 - [x] Testes automatizados
+- [x] Dashboard com gráficos de acessos
 - [ ] Integração contínua com GitHub Actions
 - [ ] Migrações de banco com Alembic
-- [ ] Gráficos de cliques por período
+- [ ] Região dos acessos
 - [ ] Edição e desativação de links pela API
 - [ ] Autenticação e limite de requisições
 - [ ] Cache de redirecionamentos

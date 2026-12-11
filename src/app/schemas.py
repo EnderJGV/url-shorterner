@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, HttpUrl, field_validator
@@ -61,3 +61,33 @@ class LinkDetails(LinkResponse):
     created_at: datetime
     clicks: int
     status: Literal["active", "expired"]
+
+
+class DayClicks(BaseModel):
+    date: date
+    clicks: int
+
+
+class DeviceClicks(BaseModel):
+    device: Literal["mobile", "tablet", "desktop", "bot", "unknown"]
+    clicks: int
+
+
+class Stats(BaseModel):
+    total: int
+    period_total: int
+    last_access: datetime | None
+    by_day: list[DayClicks]
+    devices: list[DeviceClicks]
+
+
+class TopLink(BaseModel):
+    code: str
+    original_url: str
+    clicks: int
+
+
+class Overview(Stats):
+    links_total: int
+    links_active: int
+    top_links: list[TopLink]
