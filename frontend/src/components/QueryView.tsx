@@ -17,8 +17,10 @@ export function StatsSkeleton() {
           <div key={tile} className={`${block} h-28`} />
         ))}
       </div>
-      <div className={`${block} h-80`} />
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+        <div className={`${block} h-80 lg:col-span-2`} />
+        <div className={`${block} h-80`} />
+        <div className={`${block} h-64`} />
         <div className={`${block} h-64`} />
         <div className={`${block} h-64`} />
       </div>

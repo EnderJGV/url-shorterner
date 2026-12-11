@@ -56,18 +56,21 @@ export function DashboardPage({ name }: { name: string }) {
                 },
               ]}
             />
-            <StatsCharts stats={data}>
-              <Panel title="Links mais acessados" icon={Trophy}>
-                <RankedBars
-                  items={data.top_links.map(({ code, clicks }) => ({
-                    label: `/${code}`,
-                    clicks,
-                    href: routes.link(code),
-                  }))}
-                  total={data.period_total}
-                />
-              </Panel>
-            </StatsCharts>
+            <StatsCharts
+              stats={data}
+              side={
+                <Panel title="Links mais acessados" icon={Trophy}>
+                  <RankedBars
+                    items={data.top_links.map(({ code, clicks }) => ({
+                      label: `/${code}`,
+                      clicks,
+                      href: routes.link(code),
+                    }))}
+                    total={data.period_total}
+                  />
+                </Panel>
+              }
+            />
           </>
         )}
       </QueryView>

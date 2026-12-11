@@ -114,6 +114,10 @@ async function submit(user: User, url = 'exemplo.com') {
   await user.click(screen.getByRole('button', { name: 'Encurtar' }))
 }
 
+// O número e o texto ficam em elementos diferentes
+const cliques = (text: string) => (_: string, element: Element | null) =>
+  element?.tagName === 'P' && element.textContent === text
+
 const row = (text: string) => within(screen.getByText(text).closest('li')!)
 
 describe('Conta', () => {
@@ -186,7 +190,7 @@ describe('Menu', () => {
 
     await user.click(menu.getByRole('link', { name: 'Links' }))
     expect(await screen.findByRole('heading', { name: 'Links' })).toBeInTheDocument()
-    await user.click(await screen.findByRole('link', { name: 'Ver acessos de promo' }))
+    await user.click(await screen.findByText('exemplo.com'))
     expect(await screen.findByRole('heading', { name: '/promo' })).toBeInTheDocument()
     expect(menu.getByRole('link', { name: 'Links' })).toHaveAttribute('aria-current', 'page')
   })
@@ -296,10 +300,13 @@ describe('Região, origem e campanha', () => {
     expect(places.getByText('Bahia, Brasil')).toBeInTheDocument()
     expect(places.getByText('Brasil (estado não identificado)')).toBeInTheDocument()
     expect(places.getByText('Não identificada')).toBeInTheDocument()
+    expect(places.getByText('Não identificada').parentElement!.querySelector('.fi')).toBeNull()
     await user.click(places.getByRole('button', { name: 'Cidades' }))
     expect(places.getByText('Salvador, Bahia, Brasil')).toBeInTheDocument()
     await user.click(places.getByRole('button', { name: 'Países' }))
     expect(places.getByText('Brasil')).toBeInTheDocument()
+    // Bandeira em SVG, não emoji
+    expect(places.getByText('Brasil').parentElement!.querySelector('.fi.fi-br')).toBeInTheDocument()
     expect(places.getByRole('link', { name: /DB-IP/ })).toHaveAttribute('href', 'https://db-ip.com')
   })
 
@@ -356,17 +363,34 @@ describe('Links', () => {
   it('lista os links cadastrados, busca e filtra', async () => {
     const { user } = setup('#/links')
     expect(await screen.findByText('/promo')).toBeInTheDocument()
-    expect(row('/promo').getByText('2 de 5 cliques')).toBeInTheDocument()
+    expect(row('/promo').getByText(cliques('2 de 5'))).toBeInTheDocument()
     expect(row('/antigo').getByText('Expirado')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Expirados' }))
+    await user.click(screen.getByRole('button', { name: /^Expirados/ }))
     expect(screen.queryByText('/promo')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Todos' }))
+    await user.click(screen.getByRole('button', { name: /^Todos/ }))
     await user.type(screen.getByRole('searchbox', { name: 'Buscar links' }), 'EXEMPLO')
     expect(screen.getByText('/promo')).toBeInTheDocument()
     expect(screen.queryByText('/antigo')).not.toBeInTheDocument()
     await user.type(screen.getByRole('searchbox', { name: 'Buscar links' }), 'xyz')
     expect(screen.getByText(/Nenhum link encontrado/)).toBeInTheDocument()
+  })
+
+  it('abre os dados ao clicar na linha, mas não ao usar uma ação', async () => {
+    const { user } = setup('#/links')
+    await user.click(await screen.findByRole('button', { name: 'Pausar promo' }))
+    expect(window.location.hash).toBe('#/links')
+    await user.click(screen.getByText('velho.com'))
+    expect(window.location.hash).toBe('#/links/antigo')
+  })
+
+  it('conta os links por status', async () => {
+    setup('#/links')
+    const status = within(await screen.findByRole('group', { name: 'Filtrar por status' }))
+    expect(status.getByRole('button', { name: 'Todos: 2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(status.getByRole('button', { name: 'Ativos: 1' })).toBeInTheDocument()
+    expect(status.getByRole('button', { name: 'Pausados: 0' })).toBeInTheDocument()
+    expect(status.getByRole('button', { name: 'Expirados: 1' })).toBeInTheDocument()
   })
 
   it('cria um link e atualiza a lista', async () => {
@@ -381,7 +405,7 @@ describe('Links', () => {
     expect(await screen.findByText(/Nenhum link cadastrado/)).toBeInTheDocument()
     await submit(user)
     expect(await screen.findByRole('status', { name: 'Link criado' })).toHaveTextContent('127.0.0.1:8000/promo')
-    expect(await screen.findByText('2 de 5 cliques')).toBeInTheDocument()
+    expect(await screen.findByText(cliques('2 de 5'))).toBeInTheDocument()
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(JSON.parse(post[1]!.body as string)).toEqual({ original_url: 'https://exemplo.com' })
   })

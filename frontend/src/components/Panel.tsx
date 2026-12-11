@@ -10,7 +10,7 @@ interface Props {
 
 export function Panel({ title, icon: Icon, action, children }: Props) {
   return (
-    <section className="card min-w-0 p-5 sm:p-6">
+    <section className="card h-full min-w-0 p-5 sm:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2.5 font-semibold">
           <Icon size={18} className="text-accent" aria-hidden />

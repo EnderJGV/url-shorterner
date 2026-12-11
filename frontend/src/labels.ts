@@ -70,18 +70,30 @@ export function placeItems(stats: Stats, level: PlaceLevel): RankedItem[] {
   const join = (...parts: (string | null)[]) => parts.filter(Boolean).join(', ')
 
   if (level === 'countries') {
-    return stats.countries.map((p) => ({ label: p.country ? country(p.country) : UNKNOWN_PLACE, clicks: p.clicks }))
+    return stats.countries.map((p) => ({
+      label: p.country ? country(p.country) : UNKNOWN_PLACE,
+      flag: p.country,
+      clicks: p.clicks,
+    }))
   }
   if (level === 'regions') {
     return stats.regions.map((p) => {
-      if (!p.country) return { label: UNKNOWN_PLACE, clicks: p.clicks }
+      if (!p.country) return { label: UNKNOWN_PLACE, flag: null, clicks: p.clicks }
       const label = join(p.region, country(p.country))
-      return { label: p.region ? label : `${label} (estado não identificado)`, clicks: p.clicks }
+      return {
+        label: p.region ? label : `${label} (estado não identificado)`,
+        flag: p.country,
+        clicks: p.clicks,
+      }
     })
   }
   return stats.cities.map((p) => {
-    if (!p.country) return { label: UNKNOWN_PLACE, clicks: p.clicks }
+    if (!p.country) return { label: UNKNOWN_PLACE, flag: null, clicks: p.clicks }
     const label = join(p.city, p.region, country(p.country))
-    return { label: p.city ? label : `${label} (cidade não identificada)`, clicks: p.clicks }
+    return {
+      label: p.city ? label : `${label} (cidade não identificada)`,
+      flag: p.country,
+      clicks: p.clicks,
+    }
   })
 }
