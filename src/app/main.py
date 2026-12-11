@@ -2,12 +2,14 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models, schemas, utils
+from app.config import settings
 from app.database import Base, SessionLocal, engine, get_db
 
 
@@ -18,6 +20,14 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="URL Shortener API", lifespan=lifespan)
+
+if settings.cors_origin_list:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
 
 
 def register_click(link_id: int, user_agent: str | None):
@@ -31,16 +41,26 @@ def register_click(link_id: int, user_agent: str | None):
         db.close()
 
 
+def get_link_or_404(code: str, db: Session) -> models.Link:
+    link = db.scalar(select(models.Link).where(models.Link.code == code))
+    if not link:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link não encontrado")
+    return link
+
+
+def count_clicks(link: models.Link, db: Session) -> int:
+    return db.scalar(
+        select(func.count()).select_from(models.ClickLog).where(models.ClickLog.link_id == link.id)
+    )
+
+
 def is_expired(link: models.Link, db: Session) -> bool:
     if not link.is_active:
         return True
     if link.expires_at is not None and link.expires_at <= datetime.now(timezone.utc):
         return True
     if link.max_clicks is not None:
-        clicks = db.scalar(
-            select(func.count()).select_from(models.ClickLog).where(models.ClickLog.link_id == link.id)
-        )
-        return clicks >= link.max_clicks
+        return count_clicks(link, db) >= link.max_clicks
     return False
 
 
@@ -64,6 +84,18 @@ def create_link(payload: schemas.LinkCreate, db: Session = Depends(get_db)):
     return link
 
 
+@app.get("/links/{code}", response_model=schemas.LinkDetails)
+def get_link(code: str, db: Session = Depends(get_db)):
+    """Mostra o estado do link sem contar como acesso."""
+    link = get_link_or_404(code, db)
+    return schemas.LinkDetails(
+        **schemas.LinkResponse.model_validate(link).model_dump(),
+        created_at=link.created_at,
+        clicks=count_clicks(link, db),
+        status="expired" if is_expired(link, db) else "active",
+    )
+
+
 @app.get("/{code}")
 def redirect_to_url(
     code: str,
@@ -71,10 +103,7 @@ def redirect_to_url(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    link = db.scalar(select(models.Link).where(models.Link.code == code))
-    if not link:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link não encontrado")
-
+    link = get_link_or_404(code, db)
     if is_expired(link, db):
         raise HTTPException(status_code=status.HTTP_410_GONE, detail="Este link expirou.")
 

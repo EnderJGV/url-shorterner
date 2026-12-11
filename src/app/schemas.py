@@ -1,9 +1,13 @@
 from datetime import datetime, timezone
+from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, HttpUrl, field_validator
 
 MAX_URL_LENGTH = 2048  # mesmo tamanho da coluna links.original_url
-RESERVED_ALIASES = {"docs", "redoc"}  # rotas do próprio FastAPI
+# Rotas do FastAPI e nomes que a aplicação pode vir a usar
+RESERVED_ALIASES = {
+    "docs", "redoc", "links", "api", "app", "admin", "assets", "static", "login", "logout", "health",
+}
 
 
 class LinkCreate(BaseModel):
@@ -12,7 +16,7 @@ class LinkCreate(BaseModel):
         default=None, min_length=3, max_length=20, pattern="^[a-zA-Z0-9_-]+$"
     )
     expires_at: AwareDatetime | None = None
-    max_clicks: int | None = Field(default=None, gt=0)
+    max_clicks: int | None = Field(default=None, gt=0, le=2_147_483_647)  # limite do INTEGER
 
     # Exemplo fixo para o Swagger não preencher expires_at com a hora atual
     model_config = {
@@ -31,7 +35,7 @@ class LinkCreate(BaseModel):
     @field_validator("custom_alias")
     @classmethod
     def custom_alias_must_not_be_reserved(cls, value: str | None) -> str | None:
-        if value in RESERVED_ALIASES:
+        if value is not None and value.lower() in RESERVED_ALIASES:
             raise ValueError("custom_alias é reservado pela aplicação")
         return value
 
@@ -51,3 +55,9 @@ class LinkResponse(BaseModel):
     is_active: bool
 
     model_config = {"from_attributes": True}
+
+
+class LinkDetails(LinkResponse):
+    created_at: datetime
+    clicks: int
+    status: Literal["active", "expired"]
