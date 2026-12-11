@@ -2,12 +2,14 @@
 
 # URL Shortener
 
-**API para encurtar URLs, com alias personalizado, expiração por data ou cliques e registro de acessos.**
+**Encurtador de URLs com alias personalizado, expiração por data ou cliques e contagem de acessos.**
 
 [![Python](https://img.shields.io/badge/Python-3.15+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.1-D71F00?logo=sqlalchemy&logoColor=white)](https://www.sqlalchemy.org/)
+[![React](https://img.shields.io/badge/React-19-087EA4?logo=react&logoColor=white)](https://react.dev/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-0E7490?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
 
 [Como iniciar](#como-iniciar) •
@@ -15,6 +17,11 @@
 [Arquitetura](#arquitetura) •
 [Roadmap](#roadmap) •
 [Contribuindo](#contribuindo)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/tela-escura.png">
+  <img src="docs/tela-clara.png" alt="Tela com o formulário para encurtar, o link criado e a lista de links" width="800">
+</picture>
 
 </div>
 
@@ -27,12 +34,14 @@
 - **Expiração flexível:** por data, por número de cliques ou pelos dois.
 - **Registro de acessos:** data e user agent de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
 - **Validação na entrada:** URLs inválidas, datas passadas e aliases reservados são recusados com mensagens claras.
+- **Interface web:** copiar, QR code, lista com status e cliques, tema claro e escuro, pronta para celular.
 - **Documentação interativa:** Swagger UI e ReDoc gerados a partir do código.
 
 ## Tecnologias
 
 | Camada | Ferramenta |
 |---|---|
+| Interface | [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/) e [Tailwind CSS](https://tailwindcss.com/) |
 | API | [FastAPI](https://fastapi.tiangolo.com/) e [Pydantic](https://docs.pydantic.dev/) |
 | Persistência | [SQLAlchemy 2](https://www.sqlalchemy.org/) e [Psycopg 3](https://www.psycopg.org/psycopg3/) |
 | Banco de dados | [PostgreSQL 16](https://www.postgresql.org/) |
@@ -44,6 +53,7 @@
 
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), que instala o Python 3.15 se for preciso
 - [Docker](https://docs.docker.com/get-started/get-docker/) com Docker Compose
+- [Node.js](https://nodejs.org/) 22.12 ou mais recente, para a interface web
 
 ### Instalação
 
@@ -75,8 +85,17 @@ uv sync
 uv run fastapi dev src/app/main.py
 ```
 
+**5. Em outro terminal, inicie a interface web**
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
 | Endereço | O que é |
 |---|---|
+| <http://localhost:5173> | Interface web |
 | <http://127.0.0.1:8000/docs> | Swagger UI, para testar a API pelo navegador |
 | <http://127.0.0.1:8000/redoc> | Documentação em formato de leitura |
 
@@ -91,12 +110,25 @@ Para parar o banco sem perder os dados, use `docker compose down`.
 | `DB_NAME` | Nome do banco | obrigatória |
 | `DB_USER` | Usuário do banco | obrigatória |
 | `DB_PASSWORD` | Senha do banco | obrigatória |
+| `CORS_ORIGINS` | Endereços do site, separados por vírgula, se ele estiver em outro domínio | vazio |
+
+As variáveis da interface são opcionais e estão em [`frontend/.env.example`](frontend/.env.example).
+
+### Testes
+
+```bash
+uv run pytest                  # API, com o banco rodando
+cd frontend && npm test        # interface
+```
+
+Os testes da API criam e usam um banco separado, `<DB_NAME>_test`, sem tocar nos seus dados.
 
 ## API
 
 | Método | Rota | Descrição |
 |---|---|---|
 | `POST` | `/links` | Cria um link curto |
+| `GET` | `/links/{code}` | Mostra o status e os cliques, sem contar como acesso |
 | `GET` | `/{code}` | Redireciona para a URL original |
 
 ### Criar um link
@@ -132,9 +164,17 @@ Resposta `201 Created`:
 | Campo | Obrigatório | Regra |
 |---|:---:|---|
 | `original_url` | sim | URL `http` ou `https`, até 2048 caracteres |
-| `custom_alias` | não | 3 a 20 letras, números, `_` ou `-` |
+| `custom_alias` | não | 3 a 20 letras, números, `_` ou `-`. Nomes como `docs` e `links` são reservados |
 | `expires_at` | não | Data futura com fuso, como `2099-12-31T23:59:59-03:00` |
 | `max_clicks` | não | Inteiro maior que 0 |
+
+### Consultar um link
+
+```bash
+curl http://127.0.0.1:8000/links/meu-link
+```
+
+A resposta traz os campos acima e também `created_at`, `clicks` e `status` (`active` ou `expired`).
 
 ### Acessar um link
 
@@ -200,13 +240,20 @@ erDiagram
 .
 ├── db/
 │   └── init.sql          # Criação das tabelas
-├── src/app/
+├── frontend/             # Interface web (React)
+│   └── src/
+│       ├── api/          # Chamadas à API
+│       ├── components/   # Formulário, resultado, lista e QR code
+│       ├── hooks/        # Links salvos e tema
+│       └── schemas/      # Validação do formulário
+├── src/app/              # API
 │   ├── config.py         # Leitura do .env
 │   ├── database.py       # Conexão e sessão do banco
 │   ├── main.py           # Rotas e regras de expiração
 │   ├── models.py         # Tabelas (SQLAlchemy)
 │   ├── schemas.py        # Entrada e saída da API (Pydantic)
 │   └── utils.py          # Geração de códigos
+├── tests/                # Testes da API
 ├── docker-compose.yml    # Banco PostgreSQL
 └── pyproject.toml        # Dependências
 ```
@@ -214,6 +261,7 @@ erDiagram
 ### Limitações conhecidas
 
 - Como o clique é gravado depois da resposta, acessos simultâneos podem passar um pouco de `max_clicks`.
+- Sem login, a lista de links fica só no navegador, e quem conhece um código pode ver os cliques dele.
 - A API ainda não tem autenticação nem limite de requisições. Não a exponha na internet sem essas proteções.
 
 ## Roadmap
@@ -221,9 +269,11 @@ erDiagram
 - [x] Alias personalizado
 - [x] Expiração por data e por cliques
 - [x] Registro de acessos
-- [ ] Testes automatizados e integração contínua
+- [x] Interface web
+- [x] Testes automatizados
+- [ ] Integração contínua com GitHub Actions
 - [ ] Migrações de banco com Alembic
-- [ ] Estatísticas de cliques por link
+- [ ] Gráficos de cliques por período
 - [ ] Edição e desativação de links pela API
 - [ ] Autenticação e limite de requisições
 - [ ] Cache de redirecionamentos
