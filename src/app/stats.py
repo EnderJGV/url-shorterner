@@ -2,9 +2,10 @@
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import case, func, select
+from sqlalchemy import Integer, case, extract, func, select
 from sqlalchemy.orm import Session
 
+from app.geo import get_provider
 from app.models import ClickLog, Link
 
 TOP_LINKS = 5
@@ -45,9 +46,21 @@ def get_stats(
         select(func.count(), func.max(ClickLog.accessed_at)).where(*scope)
     ).one()
 
+    # Até a mesma hora: hoje ainda não terminou, e comparar com um dia inteiro seria injusto
+    previous_start = datetime.combine(start.date() - timedelta(days=days), time.min, tzinfo=tz)
+    previous_end = datetime.now(tz) - timedelta(days=days)
+    previous_total = db.scalar(
+        select(func.count()).where(
+            ClickLog.accessed_at >= previous_start, ClickLog.accessed_at < previous_end, *scope
+        )
+    )
+
+    local_time = func.timezone(tz.key, ClickLog.accessed_at)
     clicks = (
         select(
-            func.date(func.timezone(tz.key, ClickLog.accessed_at)).label("day"),
+            func.date(local_time).label("day"),
+            extract("isodow", local_time).cast(Integer).label("weekday"),
+            extract("hour", local_time).cast(Integer).label("hour"),
             device.label("device"),
             ClickLog.country,
             ClickLog.region,
@@ -60,14 +73,14 @@ def get_stats(
     )
     per_day = dict(db.execute(select(clicks.c.day, func.count()).group_by(clicks.c.day)).all())
 
-    def top(*names: str) -> list[dict]:
+    def top(*names: str, limit: int | None = TOP_GROUPS) -> list[dict]:
         """Grupos com mais acessos. Nulo é o grupo sem a informação."""
         columns = [clicks.c[name] for name in names]
         rows = db.execute(
             select(*columns, func.count().label("clicks"))
             .group_by(*columns)
             .order_by(func.count().desc(), *columns)
-            .limit(TOP_GROUPS)
+            .limit(limit)
         )
         return [dict(row) for row in rows.mappings()]
 
@@ -76,9 +89,12 @@ def get_stats(
     return {
         "total": total,
         "period_total": sum(day["clicks"] for day in by_day),
+        "previous_total": previous_total,
         "last_access": last_access,
         "by_day": by_day,
+        "by_hour": top("weekday", "hour", limit=None),
         "devices": top("device"),
+        "region_provider": get_provider(),
         "countries": top("country"),
         "regions": top("country", "region"),
         "cities": top("country", "region", "city"),

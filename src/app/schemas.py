@@ -125,6 +125,12 @@ class DeviceClicks(BaseModel):
     clicks: int
 
 
+class HourClicks(BaseModel):
+    weekday: int = Field(description="1 é segunda-feira e 7 é domingo")
+    hour: int
+    clicks: int
+
+
 class CountryClicks(BaseModel):
     country: str | None
     clicks: int
@@ -153,9 +159,14 @@ class Stats(BaseModel):
 
     total: int
     period_total: int
+    previous_total: int = Field(
+        description="Acessos do período anterior, de mesmo tamanho e até esta mesma hora"
+    )
     last_access: datetime | None
     by_day: list[DayClicks]
+    by_hour: list[HourClicks] = Field(description="Só os horários com acessos")
     devices: list[DeviceClicks]
+    region_provider: Literal["dbip", "maxmind"] | None
     countries: list[CountryClicks]
     regions: list[RegionClicks]
     cities: list[CityClicks]

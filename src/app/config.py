@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import IPvAnyAddress, field_validator
+from pydantic import IPvAnyAddress, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Raiz do projeto, para achar o .env de qualquer diretório
@@ -24,6 +24,9 @@ class Settings(BaseSettings):
 
     # Base que informa a região dos acessos (scripts/download_geoip.py)
     geoip_db_path: Path = Path("data/geoip.mmdb")
+    # Com a conta gratuita da MaxMind, o download usa a GeoLite2 no lugar da DB-IP
+    maxmind_account_id: str = ""
+    maxmind_license_key: SecretStr = SecretStr("")
     # Só para desenvolvimento: IP público usado na região dos acessos feitos do próprio computador ou rede
     local_access_ip: IPvAnyAddress | None = None
 

@@ -134,6 +134,7 @@ Para parar o banco sem perder os dados, use `docker compose down`.
 | `COOKIE_SECURE` | Use `true` quando o site estiver em HTTPS | `false` |
 | `ALLOW_SIGNUP` | `false` impede a criação de novas contas | `true` |
 | `GEOIP_DB_PATH` | Arquivo com a base de regiões | `data/geoip.mmdb` |
+| `MAXMIND_ACCOUNT_ID` e `MAXMIND_LICENSE_KEY` | Conta gratuita da MaxMind, para usar a GeoLite2 | vazio |
 | `LOCAL_ACCESS_IP` | Só para desenvolvimento: seu IP público, usado na região dos acessos locais | vazio |
 
 As variáveis da interface são opcionais e estão em [`frontend/.env.example`](frontend/.env.example).
@@ -162,6 +163,9 @@ Antes de migrar um banco com dados importantes, faça uma cópia com `pg_dump`.
 
 - **Base de regiões:** [DB-IP City Lite](https://db-ip.com/db/lite.php), gratuita, com licença CC BY 4.0. É atualizada todo
   mês: rode `uv run scripts/download_geoip.py` de novo para renovar.
+- **GeoLite2, da MaxMind:** outra base gratuita, que costuma acertar mais em alguns lugares. Crie uma conta em
+  <https://www.maxmind.com/en/geolite2/signup>, gere uma chave em *Manage License Keys*, preencha `MAXMIND_ACCOUNT_ID` e
+  `MAXMIND_LICENSE_KEY` no `.env` e rode o mesmo comando. A licença pede para renovar a base pelo menos a cada 30 dias.
 - **Precisão:** o país costuma estar certo, mas a cidade pode errar, e VPN ou rede móvel distorcem o resultado. Acessos
   do próprio computador ou da rede local não têm região, a não ser que você preencha `LOCAL_ACCESS_IP` com o seu IP
   público. Deixe vazio ao publicar.
@@ -267,7 +271,8 @@ curl -b cookies.txt "http://127.0.0.1:8000/api/links/meu-link/stats?days=7&tz=Am
 | `days` | `7`, `30` ou `90`, contando hoje | `30` |
 | `tz` | Fuso que define em que dia cada acesso é contado | `UTC` |
 
-A resposta traz `total`, `period_total`, `last_access`, `by_day`, `devices`, `countries`, `regions`, `cities`, `sources` e
+A resposta traz `total`, `period_total`, `previous_total` (o período anterior, para comparar), `last_access`, `by_day`,
+`by_hour` (por dia da semana e hora), `devices`, `countries`, `regions`, `cities`, `sources` e
 `campaigns`. Nas listas, nulo reúne os acessos sem aquela informação. Os aparelhos são estimados pelo user agent, e
 `bot` reúne robôs e prévias automáticas de link, como as do WhatsApp.
 

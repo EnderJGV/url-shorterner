@@ -29,8 +29,17 @@ def get_reader() -> maxminddb.Reader | None:
         return None
 
 
+def get_provider() -> str | None:
+    """De quem é a base em uso. A licença das duas exige mostrar o crédito."""
+    reader = get_reader()
+    if reader is None:
+        return None
+    return "maxmind" if reader.metadata().database_type.startswith("Geo") else "dbip"
+
+
 def _name(place: dict | None) -> str | None:
-    name = ((place or {}).get("names") or {}).get("en")
+    names = (place or {}).get("names") or {}
+    name = names.get("pt-BR") or names.get("en")
     return name[:100] if name else None
 
 

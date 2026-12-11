@@ -58,6 +58,26 @@ def test_link_stats_only_count_that_link_and_period(client):
     assert client.get("/api/links/primeiro/stats", params={"days": 90}).json()["period_total"] == 3
 
 
+def test_compares_with_the_previous_period(client):
+    create(client, "antes")
+    # Fora: mais velho que o período anterior, e 7 dias atrás porém mais tarde do que agora
+    add_clicks("antes", now(), now() - timedelta(days=8), now() - timedelta(days=9), now() - timedelta(days=20))
+    add_clicks("antes", now() - timedelta(days=7) + timedelta(seconds=60))
+    stats = client.get("/api/links/antes/stats", params={"days": 7}).json()
+    assert stats["previous_total"] == 2
+
+
+def test_hours_follow_the_timezone(client):
+    create(client, "horas")
+    # Uma segunda-feira recente, às 9h em São Paulo
+    local = datetime.now(SAO_PAULO)
+    monday = (local - timedelta(days=local.weekday() + 7)).replace(hour=9, minute=15)
+    add_clicks("horas", monday, monday)
+    stats = client.get("/api/links/horas/stats", params={"tz": "America/Sao_Paulo"}).json()
+    assert stats["by_hour"] == [{"weekday": 1, "hour": 9, "clicks": 2}]
+    assert client.get("/api/links/horas/stats").json()["by_hour"][0]["hour"] == 12
+
+
 def test_days_follow_the_timezone(client):
     create(client, "fuso")
     # 23h30 de ontem em São Paulo já é hoje em UTC

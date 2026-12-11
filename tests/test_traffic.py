@@ -1,12 +1,15 @@
 import csv
 import io
+import sys
+import tarfile
+from types import SimpleNamespace
 
 import pytest
 from conftest import register
 from fastapi.testclient import TestClient
 
 from app import geo, services
-from app.config import Settings, settings
+from app.config import BASE_DIR, Settings, settings
 from app.geo import Location
 from app.traffic import add_campaign, describe_visit
 
@@ -101,6 +104,25 @@ def test_locate(monkeypatch):
     assert geo.locate("200.1.2.3") == Location()
 
 
+def test_prefers_names_in_portuguese(monkeypatch):
+    record = {
+        "country": {"iso_code": "PT"},
+        "subdivisions": [{"names": {"en": "Lisbon", "pt-BR": "Lisboa"}}],
+        "city": {"names": {"en": "Sintra"}},
+    }
+    monkeypatch.setattr(geo, "get_reader", lambda: FakeReader(record))
+    assert geo.locate("200.1.2.3") == ("PT", "Lisboa", "Sintra")
+
+
+@pytest.mark.parametrize(
+    "database, provider", [("GeoLite2-City", "maxmind"), ("DBIP-City-Lite", "dbip"), (None, None)]
+)
+def test_provider_for_the_credit(client, monkeypatch, database, provider):
+    reader = SimpleNamespace(metadata=lambda: SimpleNamespace(database_type=database)) if database else None
+    monkeypatch.setattr(geo, "get_reader", lambda: reader)
+    assert client.get("/api/stats").json()["region_provider"] == provider
+
+
 def test_local_access_uses_the_configured_ip(monkeypatch):
     reader = FakeReader({"country": {"iso_code": "BR"}})
     monkeypatch.setattr(geo, "get_reader", lambda: reader)
@@ -158,3 +180,19 @@ def test_csv_does_not_leak_other_accounts(client):
     register(other, email="bia@example.com")
     assert read_csv(other.get("/api/clicks.csv")) == []
     assert other.get("/api/clicks.csv", params={"code": "da-ana"}).status_code == 404
+
+
+def test_extracts_the_database_from_the_maxmind_package():
+    sys.path.insert(0, str(BASE_DIR / "scripts"))
+    from download_geoip import extract_mmdb
+
+    package = io.BytesIO()
+    with tarfile.open(fileobj=package, mode="w:gz") as tar:
+        for name in ("GeoLite2-City_1/LICENSE.txt", "GeoLite2-City_1/GeoLite2-City.mmdb"):
+            info = tarfile.TarInfo(name)
+            info.size = len(name)
+            tar.addfile(info, io.BytesIO(name.encode()))
+    package.seek(0)
+    output = io.BytesIO()
+    extract_mmdb(package, output)
+    assert output.getvalue() == b"GeoLite2-City_1/GeoLite2-City.mmdb"
