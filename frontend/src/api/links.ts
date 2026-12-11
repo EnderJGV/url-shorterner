@@ -53,7 +53,7 @@ const OFFLINE = 'Não foi possível falar com o servidor. Verifique se a API est
 function toApiError(status: number, body: unknown): ApiError {
   const detail = (body as { detail?: unknown } | null)?.detail
 
-  if (status === 409) {
+  if (status === 409 && detail === 'Código já está em uso') {
     return new ApiError('Esse final já está em uso.', status, {
       custom_alias: 'Esse final já está em uso. Tente outro.',
     })
@@ -72,10 +72,10 @@ function toApiError(status: number, body: unknown): ApiError {
   return new ApiError(OFFLINE, status)
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${API_URL}${path}`, init)
+    response = await fetch(`${API_URL}${path}`, { credentials: 'include', ...init })
   } catch (cause) {
     if (init?.signal?.aborted) throw cause
     throw new ApiError(OFFLINE, 0)

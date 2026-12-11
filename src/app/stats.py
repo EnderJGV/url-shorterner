@@ -31,9 +31,13 @@ def period_start(days: int, tz: ZoneInfo) -> datetime:
     return datetime.combine(first_day, time.min, tzinfo=tz)
 
 
-def get_stats(db: Session, days: int, tz: ZoneInfo, link_id: int | None = None) -> dict:
-    """Dados de um link ou, sem link_id, de todos."""
-    scope = [ClickLog.link_id == link_id] if link_id is not None else []
+def get_stats(
+    db: Session, days: int, tz: ZoneInfo, workspace_id: int, link_id: int | None = None
+) -> dict:
+    """Dados de um link ou, sem link_id, de todos os links do espaço."""
+    scope = [ClickLog.link_id.in_(select(Link.id).where(Link.workspace_id == workspace_id))]
+    if link_id is not None:
+        scope.append(ClickLog.link_id == link_id)
     start = period_start(days, tz)
 
     total, last_access = db.execute(
@@ -66,12 +70,12 @@ def get_stats(db: Session, days: int, tz: ZoneInfo, link_id: int | None = None) 
     }
 
 
-def get_top_links(db: Session, days: int, tz: ZoneInfo) -> list[dict]:
+def get_top_links(db: Session, days: int, tz: ZoneInfo, workspace_id: int) -> list[dict]:
     clicks = func.count().label("clicks")
     rows = db.execute(
         select(Link.code, Link.original_url, clicks)
         .join(ClickLog, ClickLog.link_id == Link.id)
-        .where(ClickLog.accessed_at >= period_start(days, tz))
+        .where(Link.workspace_id == workspace_id, ClickLog.accessed_at >= period_start(days, tz))
         .group_by(Link.id)
         .order_by(clicks.desc(), Link.code)
         .limit(TOP_LINKS)

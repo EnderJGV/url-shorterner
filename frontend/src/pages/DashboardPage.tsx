@@ -19,7 +19,7 @@ export function DashboardPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-muted mt-1 text-sm">Acessos de todos os links.</p>
+          <p className="text-muted mt-1 text-sm">Acessos de todos os seus links.</p>
         </div>
         <PeriodPicker value={days} onChange={setDays} />
       </div>

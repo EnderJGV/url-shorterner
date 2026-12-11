@@ -1,7 +1,16 @@
 from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, HttpUrl, field_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    EmailStr,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    field_validator,
+)
 
 MAX_URL_LENGTH = 2048  # mesmo tamanho da coluna links.original_url
 # Rotas do FastAPI e nomes que a aplicação pode vir a usar
@@ -25,6 +34,28 @@ def _must_be_future(value: datetime) -> datetime:
 OriginalUrl = Annotated[HttpUrl, AfterValidator(_must_fit_column)]
 FutureDate = Annotated[AwareDatetime, AfterValidator(_must_be_future)]
 MaxClicks = Annotated[int, Field(gt=0, le=2_147_483_647)]  # limite do INTEGER
+
+
+# Um e-mail com letras maiúsculas é a mesma conta
+Email = Annotated[EmailStr, Field(max_length=254), AfterValidator(str.lower)]
+
+
+class Login(BaseModel):
+    email: Email
+    password: str = Field(max_length=128)
+
+
+class Register(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    email: Email
+    password: str = Field(min_length=8, max_length=128)
+
+
+class UserResponse(BaseModel):
+    name: str
+    email: str
+
+    model_config = {"from_attributes": True}
 
 
 class LinkCreate(BaseModel):
