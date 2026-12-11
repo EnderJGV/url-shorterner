@@ -36,7 +36,7 @@ class LinkCreate(BaseModel):
     @classmethod
     def custom_alias_must_not_be_reserved(cls, value: str | None) -> str | None:
         if value is not None and value.lower() in RESERVED_ALIASES:
-            raise ValueError("custom_alias é reservado pela aplicação")
+            raise ValueError("Esse nome é reservado. Escolha outro.")
         return value
 
     @field_validator("expires_at")

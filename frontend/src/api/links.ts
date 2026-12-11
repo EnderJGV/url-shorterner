@@ -1,0 +1,88 @@
+import { API_URL } from '../config'
+
+export interface Link {
+  code: string
+  original_url: string
+  expires_at: string | null
+  max_clicks: number | null
+  is_active: boolean
+}
+
+export interface LinkDetails extends Link {
+  created_at: string
+  clicks: number
+  status: 'active' | 'expired'
+}
+
+export interface CreateLinkPayload {
+  original_url: string
+  custom_alias?: string
+  expires_at?: string
+  max_clicks?: number
+}
+
+export type LinkField = keyof CreateLinkPayload
+
+const FIELD_MESSAGES: Record<LinkField, string> = {
+  original_url: 'Confira a URL.',
+  custom_alias: 'Confira o final do link.',
+  expires_at: 'Confira a data.',
+  max_clicks: 'Confira o limite de cliques.',
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly fields: Partial<Record<LinkField, string>> = {},
+  ) {
+    super(message)
+  }
+}
+
+const OFFLINE = 'Não foi possível falar com o servidor. Verifique se a API está no ar e tente de novo.'
+
+function toApiError(status: number, body: unknown): ApiError {
+  const detail = (body as { detail?: unknown } | null)?.detail
+
+  if (status === 409) {
+    return new ApiError('Esse final já está em uso.', status, {
+      custom_alias: 'Esse final já está em uso. Tente outro.',
+    })
+  }
+  if (status === 422 && Array.isArray(detail)) {
+    const fields: Partial<Record<LinkField, string>> = {}
+    for (const { loc, type, msg } of detail as { loc: string[]; type: string; msg: string }[]) {
+      const field = loc[1] as LinkField
+      if (!(field in FIELD_MESSAGES)) continue
+      // Só as mensagens próprias da API (value_error) vêm em português
+      fields[field] = type === 'value_error' ? msg.replace(/^Value error, /, '') : FIELD_MESSAGES[field]
+    }
+    return new ApiError('Confira os dados e tente de novo.', status, fields)
+  }
+  if (typeof detail === 'string') return new ApiError(detail, status)
+  return new ApiError(OFFLINE, status)
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}${path}`, init)
+  } catch (cause) {
+    if (init?.signal?.aborted) throw cause
+    throw new ApiError(OFFLINE, 0)
+  }
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok || body === null) throw toApiError(response.status, body)
+  return body as T
+}
+
+export const createLink = (payload: CreateLinkPayload) =>
+  request<Link>('/links', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+
+export const getLink = (code: string, signal?: AbortSignal) =>
+  request<LinkDetails>(`/links/${encodeURIComponent(code)}`, { signal })
