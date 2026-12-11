@@ -5,6 +5,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
+from sqlalchemy import text
 
 from app.config import Settings
 
@@ -37,5 +38,7 @@ assert engine.url.database == TEST_DB
 @pytest.fixture
 def client():
     Base.metadata.drop_all(engine)
+    with engine.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
     with TestClient(fastapi_app, follow_redirects=False) as test_client:
         yield test_client

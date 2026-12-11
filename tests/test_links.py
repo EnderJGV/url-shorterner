@@ -1,16 +1,17 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 
 from app import models
 from app.database import SessionLocal
+from app.services import register_click
 
 URL = "https://example.com/"
 
 
 def create(client, **fields):
-    return client.post("/links", json={"original_url": URL, **fields})
+    return client.post("/api/links", json={"original_url": URL, **fields})
 
 
 def test_creates_random_code(client):
@@ -52,7 +53,7 @@ def test_invalid_input_returns_422(client, fields):
 
 def test_unknown_code_returns_404(client):
     assert client.get("/nada").status_code == 404
-    assert client.get("/links/nada").status_code == 404
+    assert client.get("/api/links/nada").status_code == 404
 
 
 def test_expires_after_max_clicks(client):
@@ -64,28 +65,96 @@ def test_expires_after_max_clicks(client):
 def test_counts_clicks_with_unusual_user_agent(client, user_agent):
     create(client, custom_alias="agente")
     client.get("/agente", headers={"user-agent": user_agent})
-    assert client.get("/links/agente").json()["clicks"] == 1
+    assert client.get("/api/links/agente").json()["clicks"] == 1
 
 
 def test_details_do_not_count_as_click(client):
     create(client, custom_alias="stats", max_clicks=1)
-    client.get("/links/stats")
-    details = client.get("/links/stats").json()
+    client.get("/api/links/stats")
+    details = client.get("/api/links/stats").json()
     assert (details["clicks"], details["status"]) == (0, "active")
 
     client.get("/stats")
-    details = client.get("/links/stats").json()
+    details = client.get("/api/links/stats").json()
     assert (details["clicks"], details["status"]) == (1, "expired")
 
 
-@pytest.mark.parametrize(
-    "values",
-    [{"is_active": False}, {"expires_at": datetime.now(timezone.utc) - timedelta(minutes=1)}],
-)
-def test_inactive_or_past_date_returns_410(client, values):
+def test_past_date_returns_410(client):
     create(client, custom_alias="velho")
     with SessionLocal() as db:
-        db.execute(update(models.Link).values(**values))
+        db.execute(update(models.Link).values(expires_at=datetime.now(timezone.utc) - timedelta(minutes=1)))
         db.commit()
     assert client.get("/velho").status_code == 410
-    assert client.get("/links/velho").json()["status"] == "expired"
+    assert client.get("/api/links/velho").json()["status"] == "expired"
+
+
+def test_edits_destination_without_losing_clicks(client):
+    create(client, custom_alias="editar", max_clicks=5)
+    client.get("/editar")
+    response = client.patch("/api/links/editar", json={"original_url": "https://example.com/novo"})
+    assert response.status_code == 200
+    assert (response.json()["clicks"], response.json()["max_clicks"]) == (1, 5)
+
+    redirect = client.get("/editar")
+    assert redirect.headers["location"] == "https://example.com/novo"
+    assert redirect.headers["cache-control"] == "no-store"
+
+
+def test_null_removes_limits(client):
+    create(client, custom_alias="limites", max_clicks=1, expires_at="2099-01-01T00:00:00Z")
+    client.get("/limites")
+    assert client.get("/limites").status_code == 410
+    link = client.patch("/api/links/limites", json={"max_clicks": None, "expires_at": None}).json()
+    assert (link["max_clicks"], link["expires_at"], link["status"]) == (None, None, "active")
+    assert client.get("/limites").status_code == 307
+
+
+def test_pauses_and_resumes(client):
+    create(client, custom_alias="pausa")
+    assert client.patch("/api/links/pausa", json={"is_active": False}).json()["status"] == "paused"
+    blocked = client.get("/pausa")
+    assert (blocked.status_code, blocked.json()["detail"]) == (410, "Este link está pausado.")
+    assert blocked.headers["cache-control"] == "no-store"
+
+    assert client.patch("/api/links/pausa", json={"is_active": True}).json()["status"] == "active"
+    assert client.get("/pausa").status_code == 307
+    assert client.get("/api/links/pausa").json()["clicks"] == 1
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"original_url": None},
+        {"original_url": "nao-e-url"},
+        {"is_active": None},
+        {"max_clicks": 0},
+        {"expires_at": "2020-01-01T00:00:00Z"},
+        {"code": "outro"},
+    ],
+)
+def test_invalid_edit_returns_422_and_changes_nothing(client, changes):
+    create(client, custom_alias="intacto")
+    before = client.get("/api/links/intacto").json()
+    assert client.patch("/api/links/intacto", json=changes).status_code == 422
+    assert client.get("/api/links/intacto").json() == before
+
+
+def test_deletes_link_and_its_clicks_only(client):
+    create(client, custom_alias="apagar")
+    create(client, custom_alias="manter")
+    client.get("/apagar")
+    client.get("/manter")
+    assert client.delete("/api/links/apagar").status_code == 204
+    assert client.get("/apagar").status_code == 404
+    assert client.get("/api/links/manter").json()["clicks"] == 1
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(models.ClickLog)) == 1
+
+
+def test_click_on_deleted_link_is_ignored(client):
+    register_click(999, "x")
+
+
+def test_edit_and_delete_unknown_code_return_404(client):
+    assert client.patch("/api/links/nada", json={}).status_code == 404
+    assert client.delete("/api/links/nada").status_code == 404
