@@ -1,13 +1,14 @@
+import { ChevronRight } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
 import type { Stats } from '../api/links'
-import { formatNumber } from '../format'
+import { formatClicks, formatNumber } from '../format'
 
 const shortDate = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' })
 const longDate = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' })
+const averageFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 })
 
 // Sem o horário, o navegador leria a data em UTC e poderia mostrar o dia anterior
 const parse = (date: string) => new Date(`${date}T00:00`)
-const clicksLabel = (clicks: number) => `${formatNumber(clicks)} ${clicks === 1 ? 'acesso' : 'acessos'}`
 
 /** Metade do topo do eixo: sempre inteira e redonda. */
 export function axisStep(max: number) {
@@ -33,10 +34,18 @@ export function DailyChart({ days }: { days: Stats['by_day'] }) {
     setSelected(Math.min(Math.max(next, 0), last))
   }
 
+  const best = days.reduce((max, day) => (day.clicks > max.clicks ? day : max))
+  const average = days.reduce((sum, day) => sum + day.clicks, 0) / days.length
   const position = active === null ? 0 : ((active + 0.5) / days.length) * 100
 
   return (
     <div>
+      <p className="text-muted -mt-2 mb-9 text-sm">
+        Média de <strong className="text-ink font-medium">{averageFormat.format(average)} por dia</strong>. Melhor dia:{' '}
+        <strong className="text-ink font-medium">
+          {shortDate.format(parse(best.date))} ({formatNumber(best.clicks)})
+        </strong>
+      </p>
       <div className="flex gap-3 pt-3">
         <div className="text-muted relative w-8 shrink-0 text-right text-xs tabular-nums" aria-hidden>
           {[top, step, 0].map((tick) => (
@@ -72,7 +81,7 @@ export function DailyChart({ days }: { days: Stats['by_day'] }) {
                 className={`flex h-full min-w-0 flex-1 items-end justify-center px-px ${index === active ? 'bg-accent-soft' : ''}`}
               >
                 <div
-                  className="bg-chart w-full max-w-6 rounded-t"
+                  className="bg-chart w-full max-w-6 rounded-t transition-[height] duration-300"
                   style={{ height: `${(day.clicks / top) * 100}%`, minHeight: day.clicks ? 2 : 0 }}
                 />
               </div>
@@ -82,10 +91,10 @@ export function DailyChart({ days }: { days: Stats['by_day'] }) {
             {active !== null && (
               // O deslocamento proporcional mantém a dica dentro do gráfico nas pontas
               <div
-                className="border-line bg-surface pointer-events-none absolute bottom-full mb-1.5 rounded-md border px-2.5 py-1.5 text-xs whitespace-nowrap"
+                className="border-line bg-surface pointer-events-none absolute shadow-sm bottom-full mb-1.5 rounded-md border px-2.5 py-1.5 text-xs whitespace-nowrap"
                 style={{ left: `${position}%`, transform: `translateX(-${position}%)` }}
               >
-                <p className="font-semibold">{clicksLabel(days[active]!.clicks)}</p>
+                <p className="font-semibold">{formatClicks(days[active]!.clicks)}</p>
                 <p className="text-muted">{longDate.format(parse(days[active]!.date))}</p>
               </div>
             )}
@@ -99,21 +108,37 @@ export function DailyChart({ days }: { days: Stats['by_day'] }) {
         ))}
       </div>
 
-      <details className="mt-4 text-sm">
-        <summary className="text-muted hover:text-ink w-fit cursor-pointer">Ver em tabela</summary>
-        <div className="border-line mt-3 max-h-64 overflow-y-auto border-y">
+      <details className="group mt-5 text-sm">
+        <summary className="text-muted hover:text-ink inline-flex cursor-pointer list-none items-center gap-1.5 font-medium select-none [&::-webkit-details-marker]:hidden">
+          <ChevronRight size={16} className="transition-transform group-open:rotate-90" aria-hidden />
+          Ver em tabela
+        </summary>
+        <div className="border-line mt-3 max-h-72 overflow-y-auto rounded-lg border">
           <table className="w-full tabular-nums">
-            <thead className="text-muted text-left">
+            <thead className="bg-bg text-muted sticky top-0 text-left text-xs tracking-wide uppercase">
               <tr>
-                <th className="py-2 font-medium">Dia</th>
-                <th className="py-2 text-right font-medium">Acessos</th>
+                <th className="px-4 py-2.5 font-medium">Dia</th>
+                <th className="w-1/2 px-4 py-2.5 font-medium">
+                  <span className="sr-only">Proporção</span>
+                </th>
+                <th className="px-4 py-2.5 text-right font-medium">Acessos</th>
               </tr>
             </thead>
             <tbody className="divide-line divide-y">
               {[...days].reverse().map((day) => (
-                <tr key={day.date}>
-                  <td className="py-2">{longDate.format(parse(day.date))}</td>
-                  <td className="py-2 text-right">{formatNumber(day.clicks)}</td>
+                <tr key={day.date} className="hover:bg-bg/60">
+                  <td className="px-4 py-2.5 whitespace-nowrap">{longDate.format(parse(day.date))}</td>
+                  <td className="px-4 py-2.5" aria-hidden>
+                    <div className="bg-line h-1.5 rounded-full">
+                      <div
+                        className="bg-chart h-full rounded-full"
+                        style={{ width: `${(day.clicks / Math.max(best.clicks, 1)) * 100}%` }}
+                      />
+                    </div>
+                  </td>
+                  <td className={`px-4 py-2.5 text-right ${day.clicks ? 'font-medium' : 'text-muted'}`}>
+                    {formatNumber(day.clicks)}
+                  </td>
                 </tr>
               ))}
             </tbody>

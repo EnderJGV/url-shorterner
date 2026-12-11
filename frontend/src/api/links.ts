@@ -107,14 +107,26 @@ export const deleteLink = (code: string) =>
   request<void>(`/api/links/${encodeURIComponent(code)}`, { method: 'DELETE' })
 
 export type StatsDays = 7 | 30 | 90
+/** Os últimos dias, contando hoje, ou datas escolhidas (AAAA-MM-DD, inclusive). */
+export type StatsPeriod = { days: StatsDays } | { start: string; end: string }
 export type Device = 'mobile' | 'tablet' | 'desktop' | 'bot' | 'unknown'
 
 export interface Stats {
   total: number
   period_total: number
+  /** Período anterior, de mesmo tamanho e até esta mesma hora. */
+  previous_total: number
   last_access: string | null
   by_day: { date: string; clicks: number }[]
+  /** Só horários com acessos. weekday: 1 é segunda-feira. */
+  by_hour: { weekday: number; hour: number; clicks: number }[]
   devices: { device: Device; clicks: number }[]
+  // Nulo reúne os acessos sem aquela informação
+  countries: { country: string | null; clicks: number }[]
+  regions: { country: string | null; region: string | null; clicks: number }[]
+  cities: { country: string | null; region: string | null; city: string | null; clicks: number }[]
+  sources: { source: string | null; clicks: number }[]
+  campaigns: { campaign: string | null; clicks: number }[]
 }
 
 export interface Overview extends Stats {
@@ -125,14 +137,21 @@ export interface Overview extends Stats {
 
 export const listLinks = (signal?: AbortSignal) => request<LinkDetails[]>('/api/links', { signal })
 
-const statsQuery = (days: StatsDays) => {
+const statsQuery = (period: StatsPeriod) => {
   // O fuso define em que dia cada acesso é contado
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
-  return new URLSearchParams({ days: String(days), tz })
+  const range = 'days' in period ? { days: String(period.days) } : period
+  return new URLSearchParams({ ...range, tz })
 }
 
-export const getLinkStats = (code: string, days: StatsDays, signal?: AbortSignal) =>
-  request<Stats>(`/api/links/${encodeURIComponent(code)}/stats?${statsQuery(days)}`, { signal })
+export const getLinkStats = (code: string, period: StatsPeriod, signal?: AbortSignal) =>
+  request<Stats>(`/api/links/${encodeURIComponent(code)}/stats?${statsQuery(period)}`, { signal })
 
-export const getOverview = (days: StatsDays, signal?: AbortSignal) =>
-  request<Overview>(`/api/stats?${statsQuery(days)}`, { signal })
+export const getOverview = (period: StatsPeriod, signal?: AbortSignal) =>
+  request<Overview>(`/api/stats?${statsQuery(period)}`, { signal })
+
+export function clicksCsvUrl(period: StatsPeriod, code?: string) {
+  const query = statsQuery(period)
+  if (code) query.set('code', code)
+  return `${API_URL}/api/clicks.csv?${query}`
+}

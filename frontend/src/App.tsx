@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import type { User } from './api/auth'
 import { Sidebar } from './components/Sidebar'
-import { QueryView } from './components/StatsView'
+import { QueryView } from './components/QueryView'
+import { Toaster } from './components/Toaster'
 import { useUser } from './hooks/useAuth'
 import { useHashRoute } from './hooks/useHashRoute'
 import { AuthPage } from './pages/AuthPage'
@@ -35,12 +36,13 @@ function Admin({ user }: { user: User }) {
     <div className="md:flex">
       <Sidebar page={route.page} user={user} />
       <main className="min-w-0 flex-1 px-4 pt-6 pb-16 sm:px-8 sm:pt-8">
-        <div className="mx-auto max-w-5xl">
-          {route.page === 'dashboard' && <DashboardPage />}
-          {route.page === 'links' && <LinksPage />}
+        <div className="mx-auto max-w-[100rem]">
+          {route.page === 'dashboard' && <DashboardPage name={user.name} />}
+          {route.page === 'links' && <LinksPage creating={route.creating} />}
           {code && <LinkPage key={code} code={code} />}
         </div>
       </main>
+      <Toaster />
     </div>
   )
 }

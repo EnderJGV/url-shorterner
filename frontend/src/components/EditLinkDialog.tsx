@@ -6,6 +6,7 @@ import { useRefreshLinks } from '../hooks/useRefreshLinks'
 import { createLinkFormSchema, toChanges, toFormValues, type LinkFormValues } from '../schemas/link'
 import { Dialog } from './Dialog'
 import { Field } from './Field'
+import { toast } from './Toaster'
 
 export function EditLinkDialog({ link, onClose }: { link: LinkDetails; onClose: () => void }) {
   const refresh = useRefreshLinks()
@@ -22,6 +23,7 @@ export function EditLinkDialog({ link, onClose }: { link: LinkDetails; onClose: 
     onSuccess: () => {
       refresh()
       onClose()
+      toast('Alterações salvas')
     },
     onError: (error) => {
       if (!(error instanceof ApiError)) return

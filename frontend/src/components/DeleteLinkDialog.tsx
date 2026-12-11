@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { deleteLink, type LinkDetails } from '../api/links'
 import { useRefreshLinks } from '../hooks/useRefreshLinks'
 import { Dialog } from './Dialog'
+import { toast } from './Toaster'
 
 interface Props {
   link: LinkDetails
@@ -18,6 +19,7 @@ export function DeleteLinkDialog({ link, onClose, onDeleted }: Props) {
       onClose()
       onDeleted?.()
       refresh()
+      toast(`/${link.code} foi excluído`)
     },
   })
 

@@ -9,7 +9,7 @@ export function LinkResult({ link }: { link: Link }) {
   const saved = link.original_url.length - url.length
 
   return (
-    <section role="status" aria-label="Link criado" className="bg-accent-soft mt-4 rounded-xl p-4 sm:p-6">
+    <section role="status" aria-label="Link criado" className="bg-accent-soft animate-rise mt-4 rounded-xl p-4 sm:p-6">
       <p className="text-muted truncate text-sm" title={link.original_url}>
         {displayUrl(link.original_url)}
       </p>

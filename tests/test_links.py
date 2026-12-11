@@ -152,7 +152,7 @@ def test_deletes_link_and_its_clicks_only(client):
 
 
 def test_click_on_deleted_link_is_ignored(client):
-    register_click(999, "x")
+    register_click(999, None, {"user_agent": "x"})
 
 
 def test_edit_and_delete_unknown_code_return_404(client):

@@ -9,8 +9,10 @@ from sqlalchemy.orm import Session
 
 from app.config import BASE_DIR, settings
 from app.database import get_db
+from app.geo import get_reader
 from app.routers import admin, auth
 from app.services import count_clicks, get_link_or_404, link_status, register_click
+from app.traffic import add_campaign, describe_visit
 
 # Sem isto, o navegador poderia guardar a resposta e ignorar uma edição ou reativação do link
 NO_STORE = {"Cache-Control": "no-store"}
@@ -19,6 +21,7 @@ NO_STORE = {"Cache-Control": "no-store"}
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     command.upgrade(Config(BASE_DIR / "alembic.ini"), "head")
+    get_reader()  # avisa já no início se faltar a base de regiões
     yield
 
 
@@ -51,7 +54,9 @@ def redirect_to_url(
         detail = "Este link está pausado." if state == "paused" else "Este link expirou."
         raise HTTPException(status_code=status.HTTP_410_GONE, detail=detail, headers=NO_STORE)
 
-    background_tasks.add_task(register_click, link.id, request.headers.get("user-agent"))
+    visit = describe_visit(request.headers, request.query_params, link.original_url, request.url.hostname)
+    ip = request.client.host if request.client else None
+    background_tasks.add_task(register_click, link.id, ip, visit)
     return RedirectResponse(
-        url=link.original_url, status_code=status.HTTP_307_TEMPORARY_REDIRECT, headers=NO_STORE
+        url=add_campaign(link.original_url, request.query_params), status_code=status.HTTP_307_TEMPORARY_REDIRECT, headers=NO_STORE
     )

@@ -1,22 +1,28 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowLeft, CalendarClock, CalendarPlus, ExternalLink, MousePointerClick, SearchX, Sigma } from 'lucide-react'
 import { useState } from 'react'
-import { ApiError, getLink, getLinkStats, type StatsDays } from '../api/links'
+import { ApiError, getLink, getLinkStats, type StatsPeriod } from '../api/links'
+import { CampaignButton } from '../components/CampaignButton'
 import { CopyButton } from '../components/CopyButton'
+import { EmptyState } from '../components/EmptyState'
+import { ExportButton } from '../components/ExportButton'
 import { LinkActions } from '../components/LinkActions'
 import { LinkStatus } from '../components/LinkStatus'
 import { QrButton } from '../components/QrButton'
-import { PeriodPicker, QueryView, StatsCharts, Tiles } from '../components/StatsView'
+import { QueryView, StatsSkeleton } from '../components/QueryView'
+import { PeriodPicker } from '../components/PeriodPicker'
+import { StatsCharts } from '../components/StatsCharts'
+import { Tiles } from '../components/Tiles'
 import { displayUrl, shortUrl } from '../config'
 import { formatDate, formatNumber, formatShortDateTime } from '../format'
 import { routes } from '../hooks/useHashRoute'
 
 export function LinkPage({ code }: { code: string }) {
-  const [days, setDays] = useState<StatsDays>(30)
+  const [period, setPeriod] = useState<StatsPeriod>({ days: 30 })
   const link = useQuery({ queryKey: ['links', code], queryFn: ({ signal }) => getLink(code, signal) })
   const stats = useQuery({
-    queryKey: ['links', code, 'stats', days],
-    queryFn: ({ signal }) => getLinkStats(code, days, signal),
+    queryKey: ['links', code, 'stats', period],
+    queryFn: ({ signal }) => getLinkStats(code, period, signal),
     placeholderData: keepPreviousData,
   })
   const missing = link.error instanceof ApiError && link.error.status === 404
@@ -44,6 +50,7 @@ export function LinkPage({ code }: { code: string }) {
           <div className="flex flex-wrap gap-2 max-sm:w-full">
             <CopyButton text={shortUrl(code)} />
             <QrButton code={code} />
+            <CampaignButton code={code} />
             <a href={shortUrl(code)} target="_blank" rel="noreferrer" className="btn-quiet max-sm:flex-1">
               <ExternalLink size={16} aria-hidden />
               Abrir
@@ -53,28 +60,44 @@ export function LinkPage({ code }: { code: string }) {
       </div>
 
       {missing ? (
-        <p className="border-line text-muted rounded-xl border border-dashed px-4 py-14 text-center text-sm">
-          Este link não existe. Confira o código e tente de novo.
-        </p>
+        <EmptyState icon={SearchX} title="Este link não existe">
+          Confira o código e tente de novo.
+        </EmptyState>
       ) : (
         <>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <PeriodPicker value={days} onChange={setDays} />
+            <div className="flex flex-wrap items-center gap-2">
+              <PeriodPicker value={period} onChange={setPeriod} />
+              <ExportButton period={period} code={code} />
+            </div>
             {link.data && (
               <div className="flex flex-wrap gap-2 max-sm:w-full">
                 <LinkActions link={link.data} onDeleted={() => window.location.assign(routes.links)} />
               </div>
             )}
           </div>
-          <QueryView query={stats}>
+          <QueryView query={stats} skeleton={<StatsSkeleton />}>
             {(data) => (
               <>
                 <Tiles
                   items={[
-                    { label: 'Acessos no período', value: formatNumber(data.period_total) },
-                    { label: 'Acessos no total', value: formatNumber(data.total) },
-                    { label: 'Último acesso', value: data.last_access ? formatShortDateTime(data.last_access) : 'Nenhum' },
-                    { label: 'Criado em', value: link.data ? formatDate(link.data.created_at) : '…' },
+                    {
+                      label: 'Acessos no período',
+                      value: formatNumber(data.period_total),
+                      icon: MousePointerClick,
+                      compare: { current: data.period_total, previous: data.previous_total, days: data.by_day.length },
+                    },
+                    { label: 'Acessos no total', value: formatNumber(data.total), icon: Sigma },
+                    {
+                      label: 'Último acesso',
+                      value: data.last_access ? formatShortDateTime(data.last_access) : 'Nenhum',
+                      icon: CalendarClock,
+                    },
+                    {
+                      label: 'Criado em',
+                      value: link.data ? formatDate(link.data.created_at) : '…',
+                      icon: CalendarPlus,
+                    },
                   ]}
                 />
                 <StatsCharts stats={data} />

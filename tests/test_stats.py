@@ -58,6 +58,56 @@ def test_link_stats_only_count_that_link_and_period(client):
     assert client.get("/api/links/primeiro/stats", params={"days": 90}).json()["period_total"] == 3
 
 
+def test_compares_with_the_previous_period(client):
+    create(client, "antes")
+    # Fora: mais velho que o período anterior, e 7 dias atrás porém mais tarde do que agora
+    add_clicks("antes", now(), now() - timedelta(days=8), now() - timedelta(days=9), now() - timedelta(days=20))
+    add_clicks("antes", now() - timedelta(days=7) + timedelta(seconds=60))
+    stats = client.get("/api/links/antes/stats", params={"days": 7}).json()
+    assert stats["previous_total"] == 2
+
+
+def test_custom_period_with_previous_of_same_size(client):
+    create(client, "datas")
+    day = datetime(2026, 3, 10, 15, tzinfo=timezone.utc)
+    add_clicks("datas", day, day, day - timedelta(days=1), day - timedelta(days=4), day - timedelta(days=7))
+    stats = client.get("/api/links/datas/stats", params={"start": "2026-03-08", "end": "2026-03-10"}).json()
+    assert [entry["date"] for entry in stats["by_day"]] == ["2026-03-08", "2026-03-09", "2026-03-10"]
+    assert [entry["clicks"] for entry in stats["by_day"]] == [0, 1, 2]
+    # Período anterior: os 3 dias antes, de 5 a 7 de março
+    assert (stats["period_total"], stats["previous_total"]) == (3, 1)
+
+    csv_text = client.get("/api/clicks.csv", params={"start": "2026-03-10", "end": "2026-03-10"}).text
+    assert len(csv_text.strip().splitlines()) == 3
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"start": "2026-03-10"},
+        {"end": "2026-03-10"},
+        {"start": "2026-03-10", "end": "2026-03-01"},
+        {"start": "2024-01-01", "end": "2026-01-01"},
+        {"start": "10/03/2026", "end": "2026-03-11"},
+    ],
+)
+def test_invalid_custom_period_returns_422(client, params):
+    create(client, "datas")
+    assert client.get("/api/links/datas/stats", params=params).status_code == 422
+    assert client.get("/api/stats", params=params).status_code == 422
+
+
+def test_hours_follow_the_timezone(client):
+    create(client, "horas")
+    # Uma segunda-feira recente, às 9h em São Paulo
+    local = datetime.now(SAO_PAULO)
+    monday = (local - timedelta(days=local.weekday() + 7)).replace(hour=9, minute=15)
+    add_clicks("horas", monday, monday)
+    stats = client.get("/api/links/horas/stats", params={"tz": "America/Sao_Paulo"}).json()
+    assert stats["by_hour"] == [{"weekday": 1, "hour": 9, "clicks": 2}]
+    assert client.get("/api/links/horas/stats").json()["by_hour"][0]["hour"] == 12
+
+
 def test_days_follow_the_timezone(client):
     create(client, "fuso")
     # 23h30 de ontem em São Paulo já é hoje em UTC

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { LinkDetails, Overview, Stats } from '../api/links'
@@ -23,6 +23,11 @@ const old: LinkDetails = { ...promo, code: 'antigo', original_url: 'https://velh
 const stats: Stats = {
   total: 12,
   period_total: 10,
+  previous_total: 8,
+  by_hour: [
+    { weekday: 5, hour: 14, clicks: 7 },
+    { weekday: 1, hour: 9, clicks: 3 },
+  ],
   last_access: '2026-12-11T15:00:00Z',
   by_day: [
     { date: '2026-12-09', clicks: 3 },
@@ -33,6 +38,22 @@ const stats: Stats = {
     { device: 'mobile', clicks: 9 },
     { device: 'bot', clicks: 1 },
   ],
+  countries: [
+    { country: 'BR', clicks: 8 },
+    { country: null, clicks: 2 },
+  ],
+  regions: [
+    { country: 'BR', region: 'Bahia', clicks: 5 },
+    { country: 'BR', region: null, clicks: 3 },
+    { country: null, region: null, clicks: 2 },
+  ],
+  cities: [{ country: 'BR', region: 'Bahia', city: 'Salvador', clicks: 5 }],
+  sources: [
+    { source: 'instagram', clicks: 6 },
+    { source: null, clicks: 3 },
+    { source: 'blog.exemplo.com', clicks: 1 },
+  ],
+  campaigns: [{ campaign: null, clicks: 10 }],
 }
 const overview: Overview = {
   ...stats,
@@ -40,7 +61,7 @@ const overview: Overview = {
   links_active: 3,
   top_links: [{ code: 'promo', original_url: 'https://exemplo.com/', clicks: 8 }],
 }
-const noClicks = { period_total: 0, by_day: stats.by_day.map((day) => ({ ...day, clicks: 0 })), devices: [] }
+const noClicks = { period_total: 0, by_day: stats.by_day.map((day) => ({ ...day, clicks: 0 })), devices: [], by_hour: [] }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 const ana = { name: 'Ana', email: 'ana@exemplo.com' }
@@ -87,10 +108,15 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
 type User = ReturnType<typeof userEvent.setup>
 
 async function submit(user: User, url = 'exemplo.com') {
-  await user.click(await screen.findByRole('button', { name: 'Novo link' }))
+  const menu = await screen.findByRole('complementary')
+  await user.click(within(menu).getByRole('link', { name: 'Novo link' }))
   if (url) await user.type(screen.getByLabelText('URL original'), url)
   await user.click(screen.getByRole('button', { name: 'Encurtar' }))
 }
+
+// O número e o texto ficam em elementos diferentes
+const cliques = (text: string) => (_: string, element: Element | null) =>
+  element?.tagName === 'P' && element.textContent === text
 
 const row = (text: string) => within(screen.getByText(text).closest('li')!)
 
@@ -164,7 +190,7 @@ describe('Menu', () => {
 
     await user.click(menu.getByRole('link', { name: 'Links' }))
     expect(await screen.findByRole('heading', { name: 'Links' })).toBeInTheDocument()
-    await user.click(await screen.findByRole('link', { name: 'Ver acessos de promo' }))
+    await user.click(await screen.findByText('exemplo.com'))
     expect(await screen.findByRole('heading', { name: '/promo' })).toBeInTheDocument()
     expect(menu.getByRole('link', { name: 'Links' })).toHaveAttribute('aria-current', 'page')
   })
@@ -172,8 +198,10 @@ describe('Menu', () => {
   it.each([
     ['', { page: 'dashboard' }],
     ['#/outra', { page: 'dashboard' }],
-    ['#/links', { page: 'links' }],
-    ['#/links/', { page: 'links' }],
+    ['#/links', { page: 'links', creating: false }],
+    ['#/links/', { page: 'links', creating: false }],
+    ['#/novo', { page: 'links', creating: true }],
+    ['#/links/novo', { page: 'link', code: 'novo' }],
     ['#/links/a_b-1', { page: 'link', code: 'a_b-1' }],
   ])('entende o endereço "%s"', (hash, route) => expect(parseRoute(hash)).toEqual(route))
 })
@@ -226,21 +254,174 @@ describe('Dashboard', () => {
   })
 })
 
+describe('Comparação, horários e avisos', () => {
+  it('compara com o período anterior', async () => {
+    setup('')
+    expect(await screen.findByText('+25%')).toBeInTheDocument()
+    expect(screen.getByText(/em relação aos 3 dias anteriores/)).toBeInTheDocument()
+  })
+
+  it('busca um período com datas escolhidas e exporta o mesmo período', async () => {
+    const { user, fetchMock } = setup('')
+    await user.click(await screen.findByRole('button', { name: 'Personalizado' }))
+    const form = within(screen.getByRole('form', { name: 'Período personalizado' }))
+    fireEvent.change(form.getByLabelText('De'), { target: { value: '2026-03-01' } })
+    fireEvent.change(form.getByLabelText('Até'), { target: { value: '2026-03-15' } })
+    await user.click(form.getByRole('button', { name: 'Aplicar' }))
+
+    const url = new URL(fetchMock.mock.calls.at(-1)![0], 'http://localhost')
+    expect([url.searchParams.get('start'), url.searchParams.get('end'), url.searchParams.get('days')]).toEqual([
+      '2026-03-01',
+      '2026-03-15',
+      null,
+    ])
+    expect(screen.getByRole('button', { name: '01/03 a 15/03' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '30 dias' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('link', { name: 'Exportar' }).getAttribute('href')).toContain('start=2026-03-01')
+  })
+
+  it('não aceita a data final antes da inicial', async () => {
+    const { user } = setup('')
+    await user.click(await screen.findByRole('button', { name: 'Personalizado' }))
+    const form = within(screen.getByRole('form', { name: 'Período personalizado' }))
+    fireEvent.change(form.getByLabelText('De'), { target: { value: '2026-03-15' } })
+    fireEvent.change(form.getByLabelText('Até'), { target: { value: '2026-03-01' } })
+    await user.click(form.getByRole('button', { name: 'Aplicar' }))
+    expect(form.getByRole('alert')).toHaveTextContent('A data inicial precisa vir antes da final.')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('form', { name: 'Período personalizado' })).not.toBeInTheDocument()
+  })
+
+  it('não inventa percentual quando não havia acessos antes', async () => {
+    setup('', { overview: () => json(200, { ...overview, previous_total: 0 }) })
+    expect(await screen.findByText('Sem acessos nos 3 dias anteriores')).toBeInTheDocument()
+  })
+
+  it('mostra o horário de pico e o resumo por dia', async () => {
+    setup('')
+    expect(await screen.findByText('sexta, das 14h às 15h: 7 acessos')).toBeInTheDocument()
+    expect(screen.getByText('3,3 por dia')).toBeInTheDocument()
+    const row = screen.getByRole('row', { name: /segunda/ })
+    expect(within(row).getAllByRole('cell')[9]).toHaveTextContent('3')
+  })
+
+  it('ordena pelos mais acessados', async () => {
+    const { user } = setup('#/links')
+    const codes = () => screen.getAllByRole('listitem').map((item) => /\/(promo|antigo)/.exec(item.textContent!)?.[1])
+    await screen.findByText('/promo')
+    expect(codes().filter(Boolean)).toEqual(['promo', 'antigo'])
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ordenar' }), 'Mais acessados')
+    expect(codes().filter(Boolean)).toEqual(['antigo', 'promo'])
+  })
+
+  it('confirma as ações com um aviso', async () => {
+    const { user } = setup('#/links', { patch: () => json(200, { ...promo, is_active: false, status: 'paused' }) })
+    await user.click(await screen.findByRole('button', { name: 'Pausar promo' }))
+    expect(await screen.findByText('/promo foi pausado')).toBeInTheDocument()
+  })
+})
+
+describe('Região, origem e campanha', () => {
+  const panel = async (title: string) =>
+    within((await screen.findByRole('heading', { name: title })).closest('section')!)
+
+  it('alterna entre estados, cidades e países', async () => {
+    const { user } = setup('#/links/promo')
+    const places = await panel('De onde acessam')
+    expect(places.getByText('Bahia, Brasil')).toBeInTheDocument()
+    expect(places.getByText('Brasil (estado não identificado)')).toBeInTheDocument()
+    expect(places.getByText('Não identificada')).toBeInTheDocument()
+    expect(places.getByText('Não identificada').parentElement!.querySelector('.fi')).toBeNull()
+    await user.click(places.getByRole('button', { name: 'Cidades' }))
+    expect(places.getByText('Salvador, Bahia, Brasil')).toBeInTheDocument()
+    await user.click(places.getByRole('button', { name: 'Países' }))
+    expect(places.getByText('Brasil')).toBeInTheDocument()
+    // Bandeira em SVG, não emoji
+    expect(places.getByText('Brasil').parentElement!.querySelector('.fi.fi-br')).toBeInTheDocument()
+    expect(places.getByRole('link', { name: /DB-IP/ })).toHaveAttribute('href', 'https://db-ip.com')
+  })
+
+  it('explica quando nenhum acesso tem região', async () => {
+    setup('', { overview: () => json(200, { ...overview, countries: [{ country: null, clicks: 10 }] }) })
+    const places = await panel('De onde acessam')
+    expect(places.getByText(/Nenhum acesso deste período tem região/)).toBeInTheDocument()
+    expect(places.queryByRole('button', { name: 'Cidades' })).not.toBeInTheDocument()
+  })
+
+  it('mostra as origens e só mostra campanhas quando existem', async () => {
+    setup('')
+    const sources = await panel('Origem dos acessos')
+    for (const name of ['Instagram', 'Direto ou não identificado', 'blog.exemplo.com']) {
+      expect(sources.getByText(name)).toBeInTheDocument()
+    }
+    expect(screen.queryByRole('heading', { name: 'Campanhas' })).not.toBeInTheDocument()
+  })
+
+  it('mostra as campanhas', async () => {
+    const campaigns = [
+      { campaign: 'natal', clicks: 7 },
+      { campaign: null, clicks: 3 },
+    ]
+    setup('', { overview: () => json(200, { ...overview, campaigns }) })
+    const list = await panel('Campanhas')
+    expect(list.getByText('natal')).toBeInTheDocument()
+    expect(list.getByText('Sem campanha')).toBeInTheDocument()
+  })
+
+  it('monta o link de campanha', async () => {
+    const { user } = setup('#/links/promo')
+    await user.click(await screen.findByRole('button', { name: 'Campanha' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Link de campanha' }))
+    expect(dialog.queryByRole('button', { name: 'Copiar' })).not.toBeInTheDocument()
+    await user.type(dialog.getByLabelText('Origem'), 'instagram')
+    await user.type(dialog.getByLabelText(/^Campanha/), 'natal & ano novo')
+    expect(
+      dialog.getByText('127.0.0.1:8000/promo?utm_source=instagram&utm_campaign=natal+%26+ano+novo'),
+    ).toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: 'Copiar' })).toBeInTheDocument()
+  })
+
+  it('exporta o período e o link que estão na tela', async () => {
+    const { user } = setup('#/links/promo')
+    await user.click(await screen.findByRole('button', { name: '90 dias' }))
+    const url = new URL(screen.getByRole('link', { name: 'Exportar' }).getAttribute('href')!, 'http://localhost')
+    expect(url.pathname).toBe('/api/clicks.csv')
+    expect([url.searchParams.get('days'), url.searchParams.get('code')]).toEqual(['90', 'promo'])
+  })
+})
+
 describe('Links', () => {
   it('lista os links cadastrados, busca e filtra', async () => {
     const { user } = setup('#/links')
     expect(await screen.findByText('/promo')).toBeInTheDocument()
-    expect(row('/promo').getByText('2 de 5 cliques')).toBeInTheDocument()
+    expect(row('/promo').getByText(cliques('2 de 5'))).toBeInTheDocument()
     expect(row('/antigo').getByText('Expirado')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Expirados' }))
+    await user.click(screen.getByRole('button', { name: /^Expirados/ }))
     expect(screen.queryByText('/promo')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Todos' }))
+    await user.click(screen.getByRole('button', { name: /^Todos/ }))
     await user.type(screen.getByRole('searchbox', { name: 'Buscar links' }), 'EXEMPLO')
     expect(screen.getByText('/promo')).toBeInTheDocument()
     expect(screen.queryByText('/antigo')).not.toBeInTheDocument()
     await user.type(screen.getByRole('searchbox', { name: 'Buscar links' }), 'xyz')
     expect(screen.getByText(/Nenhum link encontrado/)).toBeInTheDocument()
+  })
+
+  it('abre os dados ao clicar na linha, mas não ao usar uma ação', async () => {
+    const { user } = setup('#/links')
+    await user.click(await screen.findByRole('button', { name: 'Pausar promo' }))
+    expect(window.location.hash).toBe('#/links')
+    await user.click(screen.getByText('velho.com'))
+    expect(window.location.hash).toBe('#/links/antigo')
+  })
+
+  it('conta os links por status', async () => {
+    setup('#/links')
+    const status = within(await screen.findByRole('group', { name: 'Filtrar por status' }))
+    expect(status.getByRole('button', { name: 'Todos: 2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(status.getByRole('button', { name: 'Ativos: 1' })).toBeInTheDocument()
+    expect(status.getByRole('button', { name: 'Pausados: 0' })).toBeInTheDocument()
+    expect(status.getByRole('button', { name: 'Expirados: 1' })).toBeInTheDocument()
   })
 
   it('cria um link e atualiza a lista', async () => {
@@ -255,7 +436,7 @@ describe('Links', () => {
     expect(await screen.findByText(/Nenhum link cadastrado/)).toBeInTheDocument()
     await submit(user)
     expect(await screen.findByRole('status', { name: 'Link criado' })).toHaveTextContent('127.0.0.1:8000/promo')
-    expect(await screen.findByText('2 de 5 cliques')).toBeInTheDocument()
+    expect(await screen.findByText(cliques('2 de 5'))).toBeInTheDocument()
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(JSON.parse(post[1]!.body as string)).toEqual({ original_url: 'https://exemplo.com' })
   })

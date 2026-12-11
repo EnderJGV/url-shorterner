@@ -5,6 +5,7 @@ import { updateLink, type LinkDetails } from '../api/links'
 import { useRefreshLinks } from '../hooks/useRefreshLinks'
 import { DeleteLinkDialog } from './DeleteLinkDialog'
 import { EditLinkDialog } from './EditLinkDialog'
+import { toast } from './Toaster'
 
 interface Props {
   link: LinkDetails
@@ -19,6 +20,7 @@ export function LinkActions({ link, iconOnly = false, onDeleted }: Props) {
   const toggle = useMutation({
     mutationFn: () => updateLink(link.code, { is_active: !link.is_active }),
     networkMode: 'always',
+    onSuccess: ({ code, is_active }) => toast(`/${code} foi ${is_active ? 'reativado' : 'pausado'}`),
     onSettled: refresh,
   })
 
