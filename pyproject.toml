@@ -3,6 +3,8 @@ name = "url-shorterner"
 version = "0.1.0"
 description = "API de encurtador de URLs com FastAPI e PostgreSQL"
 readme = "README.md"
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE", "COMMERCIAL-LICENSE.md"]
 requires-python = ">=3.15"
 dependencies = [
     "alembic>=1.20.1",

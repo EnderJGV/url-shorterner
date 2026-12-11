@@ -11,7 +11,7 @@
 [![React](https://img.shields.io/badge/React-19-087EA4?logo=react&logoColor=white)](https://react.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-0E7490?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![CI](https://github.com/EnderJGV/url-shorterner/actions/workflows/ci.yml/badge.svg)](https://github.com/EnderJGV/url-shorterner/actions/workflows/ci.yml)
-[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
+[![Licença: uso não comercial](https://img.shields.io/badge/licen%C3%A7a-uso%20n%C3%A3o%20comercial-orange)](LICENSE)
 
 [Como iniciar](#como-iniciar) •
 [API](#api) •
@@ -474,6 +474,15 @@ Falta criar a migração. Veja [Migrações](#migrações).
 
 Para mudanças grandes, abra antes uma [issue](https://github.com/EnderJGV/url-shorterner/issues) para conversarmos.
 
+Ao enviar um pull request, você concorda que sua contribuição seja distribuída tanto sob a licença não comercial quanto
+sob a [licença comercial](COMMERCIAL-LICENSE.md) do projeto.
+
 ## Licença
 
-Distribuído sob a licença MIT. Veja [LICENSE](LICENSE).
+Uso livre para fins **não comerciais**, nos termos da [PolyForm Noncommercial 1.0.0](LICENSE): estudar, modificar e usar
+em projetos pessoais, instituições de ensino, ONGs e órgãos públicos.
+
+**Uso comercial exige uma licença paga: US$ 499, pagamento único, por organização.** Veja o que está incluído e como
+comprar em [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+
+Versões publicadas antes desta mudança continuam sob a licença MIT para quem já as obteve.
