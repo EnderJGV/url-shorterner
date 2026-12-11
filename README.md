@@ -36,21 +36,24 @@
 - **Registro de acessos:** data, aparelho, região e origem de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
 - **Validação na entrada:** URLs inválidas, datas passadas e aliases reservados são recusados com mensagens claras.
 - **Contas:** cada pessoa entra com e-mail e senha e vê só os próprios links.
-- **Dashboard:** acessos por dia, horários de pico, links mais acessados, região, origem, campanha e aparelhos, em 7, 30
-  ou 90 dias, com comparação ao período anterior.
+- **Dashboard:** acessos por dia, horários de pico, links mais acessados, região com a bandeira de cada país, origem,
+  campanha e aparelhos, com comparação ao período anterior.
+- **Período flexível:** atalhos de 7, 30 e 90 dias ou datas escolhidas, no dashboard, nos dados de cada link e na
+  exportação.
 - **Links de campanha:** monte variações com UTM para saber se o acesso veio do Instagram, do WhatsApp ou do e-mail.
 - **Exportação:** baixe os acessos em CSV, pronto para abrir no Excel.
 - **Privacidade:** a região é descoberta no próprio servidor, e o IP de quem acessa nunca é gravado.
-- **Gestão de links:** criar, editar, pausar, excluir, buscar, copiar e gerar QR code.
+- **Gestão de links:** criar, editar, pausar, excluir, copiar e gerar QR code, com abas por status, busca e ordenação.
+  Clicar em um link abre todos os dados dele.
 - **Destino editável:** troque a URL original sem mudar o link curto nem o QR code já impresso.
-- **Interface web:** tema claro e escuro, pronta para celular.
+- **Interface web:** painel com menu lateral, tema claro e escuro, pronta para celular.
 - **Documentação interativa:** Swagger UI e ReDoc gerados a partir do código.
 
 ## Tecnologias
 
 | Camada | Ferramenta |
 |---|---|
-| Interface | [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/) e [Tailwind CSS](https://tailwindcss.com/) |
+| Interface | [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/) e [flag-icons](https://github.com/lipis/flag-icons) |
 | API | [FastAPI](https://fastapi.tiangolo.com/) e [Pydantic](https://docs.pydantic.dev/) |
 | Persistência | [SQLAlchemy 2](https://www.sqlalchemy.org/) e [Psycopg 3](https://www.psycopg.org/psycopg3/) |
 | Banco de dados | [PostgreSQL 16](https://www.postgresql.org/) |
@@ -266,7 +269,10 @@ curl -b cookies.txt "http://127.0.0.1:8000/api/links/meu-link/stats?days=7&tz=Am
 | Parâmetro | Regra | Padrão |
 |---|---|---|
 | `days` | `7`, `30` ou `90`, contando hoje | `30` |
+| `start` e `end` | Período personalizado, como `2026-03-01` e `2026-03-15`, inclusive. Juntos, substituem `days`. Até 366 dias | vazio |
 | `tz` | Fuso que define em que dia cada acesso é contado | `UTC` |
+
+Os mesmos parâmetros valem para `/api/stats` e `/api/clicks.csv`.
 
 A resposta traz `total`, `period_total`, `previous_total` (o período anterior, para comparar), `last_access`, `by_day`,
 `by_hour` (por dia da semana e hora), `devices`, `countries`, `regions`, `cities`, `sources` e
@@ -374,7 +380,7 @@ erDiagram
 ├── frontend/             # Interface web (React)
 │   └── src/
 │       ├── api/          # Chamadas à API
-│       ├── components/   # Menu, gráficos, formulário, lista e QR code
+│       ├── components/   # Menu, gráficos, filtros de período, formulário, lista e QR code
 │       ├── hooks/        # Rotas e tema
 │       ├── pages/        # Dashboard, links e acessos de um link
 │       └── schemas/      # Validação do formulário
@@ -419,7 +425,8 @@ erDiagram
 - [x] Contas com login
 - [x] Região, origem e campanha dos acessos
 - [x] Exportação em CSV
-- [ ] Limite de requisições
+- [x] Período personalizado nos gráficos
+- [ ] Limite de tentativas de login e de requisições
 - [ ] Cache de redirecionamentos
 - [ ] Imagem Docker da API e deploy
 
