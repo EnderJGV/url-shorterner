@@ -113,7 +113,7 @@
 }
 
 @utility btn-quiet {
-  @apply border-line bg-surface text-ink hover:border-control inline-flex h-10 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors;
+  @apply border-line bg-surface text-ink hover:border-control inline-flex h-10 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium whitespace-nowrap transition-colors;
 }
 
 @utility btn-icon {

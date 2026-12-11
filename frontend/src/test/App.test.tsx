@@ -33,6 +33,22 @@ const stats: Stats = {
     { device: 'mobile', clicks: 9 },
     { device: 'bot', clicks: 1 },
   ],
+  countries: [
+    { country: 'BR', clicks: 8 },
+    { country: null, clicks: 2 },
+  ],
+  regions: [
+    { country: 'BR', region: 'Bahia', clicks: 5 },
+    { country: 'BR', region: null, clicks: 3 },
+    { country: null, region: null, clicks: 2 },
+  ],
+  cities: [{ country: 'BR', region: 'Bahia', city: 'Salvador', clicks: 5 }],
+  sources: [
+    { source: 'instagram', clicks: 6 },
+    { source: null, clicks: 3 },
+    { source: 'blog.exemplo.com', clicks: 1 },
+  ],
+  campaigns: [{ campaign: null, clicks: 10 }],
 }
 const overview: Overview = {
   ...stats,
@@ -223,6 +239,72 @@ describe('Dashboard', () => {
     ok = true
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(await screen.findByText('3 de 4')).toBeInTheDocument()
+  })
+})
+
+describe('Região, origem e campanha', () => {
+  const panel = async (title: string) =>
+    within((await screen.findByRole('heading', { name: title })).closest('section')!)
+
+  it('alterna entre estados, cidades e países', async () => {
+    const { user } = setup('#/links/promo')
+    const places = await panel('De onde acessam')
+    expect(places.getByText('Bahia, Brasil')).toBeInTheDocument()
+    expect(places.getByText('Brasil (estado não identificado)')).toBeInTheDocument()
+    expect(places.getByText('Não identificada')).toBeInTheDocument()
+    await user.click(places.getByRole('button', { name: 'Cidades' }))
+    expect(places.getByText('Salvador, Bahia, Brasil')).toBeInTheDocument()
+    await user.click(places.getByRole('button', { name: 'Países' }))
+    expect(places.getByText('Brasil')).toBeInTheDocument()
+    expect(places.getByRole('link', { name: /DB-IP/ })).toHaveAttribute('href', 'https://db-ip.com')
+  })
+
+  it('explica quando nenhum acesso tem região', async () => {
+    setup('', { overview: () => json(200, { ...overview, countries: [{ country: null, clicks: 10 }] }) })
+    const places = await panel('De onde acessam')
+    expect(places.getByText(/Nenhum acesso deste período tem região/)).toBeInTheDocument()
+    expect(places.queryByRole('button', { name: 'Cidades' })).not.toBeInTheDocument()
+  })
+
+  it('mostra as origens e só mostra campanhas quando existem', async () => {
+    setup('')
+    const sources = await panel('Origem dos acessos')
+    for (const name of ['Instagram', 'Direto ou não identificado', 'blog.exemplo.com']) {
+      expect(sources.getByText(name)).toBeInTheDocument()
+    }
+    expect(screen.queryByRole('heading', { name: 'Campanhas' })).not.toBeInTheDocument()
+  })
+
+  it('mostra as campanhas', async () => {
+    const campaigns = [
+      { campaign: 'natal', clicks: 7 },
+      { campaign: null, clicks: 3 },
+    ]
+    setup('', { overview: () => json(200, { ...overview, campaigns }) })
+    const list = await panel('Campanhas')
+    expect(list.getByText('natal')).toBeInTheDocument()
+    expect(list.getByText('Sem campanha')).toBeInTheDocument()
+  })
+
+  it('monta o link de campanha', async () => {
+    const { user } = setup('#/links/promo')
+    await user.click(await screen.findByRole('button', { name: 'Campanha' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Link de campanha' }))
+    expect(dialog.queryByRole('button', { name: 'Copiar' })).not.toBeInTheDocument()
+    await user.type(dialog.getByLabelText('Origem'), 'instagram')
+    await user.type(dialog.getByLabelText(/^Campanha/), 'natal & ano novo')
+    expect(
+      dialog.getByText('127.0.0.1:8000/promo?utm_source=instagram&utm_campaign=natal+%26+ano+novo'),
+    ).toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: 'Copiar' })).toBeInTheDocument()
+  })
+
+  it('exporta o período e o link que estão na tela', async () => {
+    const { user } = setup('#/links/promo')
+    await user.click(await screen.findByRole('button', { name: '90 dias' }))
+    const url = new URL(screen.getByRole('link', { name: 'Exportar' }).getAttribute('href')!, 'http://localhost')
+    expect(url.pathname).toBe('/api/clicks.csv')
+    expect([url.searchParams.get('days'), url.searchParams.get('code')]).toEqual(['90', 'promo'])
   })
 })
 

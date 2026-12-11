@@ -2,7 +2,9 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, getLink, getLinkStats, type StatsDays } from '../api/links'
+import { CampaignButton } from '../components/CampaignButton'
 import { CopyButton } from '../components/CopyButton'
+import { ExportButton } from '../components/ExportButton'
 import { LinkActions } from '../components/LinkActions'
 import { LinkStatus } from '../components/LinkStatus'
 import { QrButton } from '../components/QrButton'
@@ -44,6 +46,7 @@ export function LinkPage({ code }: { code: string }) {
           <div className="flex flex-wrap gap-2 max-sm:w-full">
             <CopyButton text={shortUrl(code)} />
             <QrButton code={code} />
+            <CampaignButton code={code} />
             <a href={shortUrl(code)} target="_blank" rel="noreferrer" className="btn-quiet max-sm:flex-1">
               <ExternalLink size={16} aria-hidden />
               Abrir
@@ -59,7 +62,10 @@ export function LinkPage({ code }: { code: string }) {
       ) : (
         <>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <PeriodPicker value={days} onChange={setDays} />
+            <div className="flex flex-wrap items-center gap-2">
+              <PeriodPicker value={days} onChange={setDays} />
+              <ExportButton days={days} code={code} />
+            </div>
             {link.data && (
               <div className="flex flex-wrap gap-2 max-sm:w-full">
                 <LinkActions link={link.data} onDeleted={() => window.location.assign(routes.links)} />

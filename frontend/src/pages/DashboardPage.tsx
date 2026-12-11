@@ -1,8 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { getOverview, type StatsDays } from '../api/links'
+import { ExportButton } from '../components/ExportButton'
+import { Panel } from '../components/Panel'
 import { RankedBars } from '../components/RankedBars'
-import { Panel, PeriodPicker, QueryView, StatsCharts, Tiles } from '../components/StatsView'
+import { PeriodPicker, QueryView, StatsCharts, Tiles } from '../components/StatsView'
 import { formatShortDateTime, formatNumber } from '../format'
 import { routes } from '../hooks/useHashRoute'
 
@@ -21,7 +23,10 @@ export function DashboardPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
           <p className="text-muted mt-1 text-sm">Acessos de todos os seus links.</p>
         </div>
-        <PeriodPicker value={days} onChange={setDays} />
+        <div className="flex flex-wrap items-center gap-2">
+          <PeriodPicker value={days} onChange={setDays} />
+          <ExportButton days={days} />
+        </div>
       </div>
 
       <QueryView query={overview}>

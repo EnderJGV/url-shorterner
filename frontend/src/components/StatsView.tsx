@@ -1,7 +1,10 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import type { Device, Stats, StatsDays } from '../api/links'
+import type { Stats, StatsDays } from '../api/links'
+import { campaignItems, deviceItems, sourceItems } from '../labels'
 import { DailyChart } from './DailyChart'
+import { Panel } from './Panel'
+import { PlacesPanel } from './PlacesPanel'
 import { RankedBars } from './RankedBars'
 import { Segmented } from './Segmented'
 
@@ -11,25 +14,8 @@ const PERIODS: { value: StatsDays; label: string }[] = [
   { value: 90, label: '90 dias' },
 ]
 
-const DEVICES: Record<Device, string> = {
-  mobile: 'Celular',
-  tablet: 'Tablet',
-  desktop: 'Computador',
-  bot: 'Robôs e prévias de link',
-  unknown: 'Não identificado',
-}
-
 export function PeriodPicker(props: { value: StatsDays; onChange: (days: StatsDays) => void }) {
   return <Segmented label="Período" options={PERIODS} {...props} />
-}
-
-export function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="border-line bg-surface min-w-0 rounded-xl border p-5 sm:p-6">
-      <h2 className="mb-5 font-semibold">{title}</h2>
-      {children}
-    </section>
-  )
 }
 
 export function Tiles({ items }: { items: { label: string; value: string }[] }) {
@@ -45,7 +31,7 @@ export function Tiles({ items }: { items: { label: string; value: string }[] }) 
   )
 }
 
-/** Gráfico por dia e aparelhos. `children` entra ao lado dos aparelhos. */
+/** Gráficos de um período. `children` entra antes dos rankings. */
 export function StatsCharts({ stats, children }: { stats: Stats; children?: ReactNode }) {
   if (stats.period_total === 0) {
     return (
@@ -56,19 +42,32 @@ export function StatsCharts({ stats, children }: { stats: Stats; children?: Reac
       </p>
     )
   }
+  const total = stats.period_total
   return (
     <>
       <Panel title="Acessos por dia">
         <DailyChart days={stats.by_day} />
       </Panel>
-      <div className={children ? 'grid items-start gap-5 lg:grid-cols-2' : undefined}>
+      {/* Colunas, e não grade: os cartões têm alturas diferentes e deixariam buracos */}
+      <div className="gap-5 *:mb-5 *:break-inside-avoid lg:columns-2">
         {children}
-        <Panel title="Aparelhos">
-          <RankedBars
-            items={stats.devices.map(({ device, clicks }) => ({ label: DEVICES[device], clicks }))}
-            total={stats.period_total}
-          />
+        <PlacesPanel stats={stats} />
+        <Panel title="Origem dos acessos">
+          <RankedBars items={sourceItems(stats)} total={total} />
+          {stats.sources.some(({ source }) => source === null) && (
+            <p className="text-muted mt-5 text-xs">
+              Aplicativos como o WhatsApp não informam a origem. Para identificar, divulgue um link de campanha.
+            </p>
+          )}
         </Panel>
+        <Panel title="Aparelhos">
+          <RankedBars items={deviceItems(stats)} total={total} />
+        </Panel>
+        {stats.campaigns.some(({ campaign }) => campaign !== null) && (
+          <Panel title="Campanhas">
+            <RankedBars items={campaignItems(stats)} total={total} />
+          </Panel>
+        )}
       </div>
     </>
   )

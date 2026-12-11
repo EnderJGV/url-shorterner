@@ -12,3 +12,12 @@ export const shortUrl = (code: string) => `${SHORT_URL_BASE}/${code}`
 
 /** Sem o protocolo, para mostrar na tela. */
 export const displayUrl = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+
+/** Link curto com os parâmetros UTM preenchidos. A API registra e repassa ao destino. */
+export function campaignUrl(code: string, utm: { source: string; medium: string; campaign: string }) {
+  const params = new URLSearchParams()
+  for (const [name, value] of Object.entries(utm)) {
+    if (value.trim()) params.set(`utm_${name}`, value.trim())
+  }
+  return `${shortUrl(code)}?${params}`
+}

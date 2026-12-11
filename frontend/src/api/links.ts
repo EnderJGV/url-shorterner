@@ -115,6 +115,12 @@ export interface Stats {
   last_access: string | null
   by_day: { date: string; clicks: number }[]
   devices: { device: Device; clicks: number }[]
+  // Nulo reúne os acessos sem aquela informação
+  countries: { country: string | null; clicks: number }[]
+  regions: { country: string | null; region: string | null; clicks: number }[]
+  cities: { country: string | null; region: string | null; city: string | null; clicks: number }[]
+  sources: { source: string | null; clicks: number }[]
+  campaigns: { campaign: string | null; clicks: number }[]
 }
 
 export interface Overview extends Stats {
@@ -136,3 +142,9 @@ export const getLinkStats = (code: string, days: StatsDays, signal?: AbortSignal
 
 export const getOverview = (days: StatsDays, signal?: AbortSignal) =>
   request<Overview>(`/api/stats?${statsQuery(days)}`, { signal })
+
+export function clicksCsvUrl(days: StatsDays, code?: string) {
+  const query = statsQuery(days)
+  if (code) query.set('code', code)
+  return `${API_URL}/api/clicks.csv?${query}`
+}
