@@ -31,6 +31,8 @@ cp .env.example .env          # Linux/macOS
 docker compose up -d --wait
 ```
 
+Na primeira vez, isso cria o banco com as credenciais do `.env` e as tabelas de `db/init.sql`.
+
 **3. Instale as dependências e inicie a API:**
 
 ```bash
@@ -39,7 +41,6 @@ uv run fastapi dev src/app/main.py
 ```
 
 A API fica em <http://127.0.0.1:8000> e a documentação interativa em <http://127.0.0.1:8000/docs>.
-As tabelas são criadas automaticamente na primeira execução.
 
 ## Como usar
 
@@ -89,6 +90,11 @@ Depois abra <http://127.0.0.1:8000/meu-link> no navegador.
   **apagando todos os dados**: `docker compose down -v` e depois `docker compose up -d --wait`.
 - **`port is already allocated`**: a porta 5432 já está em uso. Mude `DB_PORT` no `.env` (ex.: `5433`).
 - **`connection refused`**: o banco não está rodando. Confira com `docker compose ps`.
+
+## Mudar as tabelas
+
+Altere `src/app/models.py` e `db/init.sql` juntos. O script só roda em um banco vazio, então um banco que já
+existe precisa ser alterado à mão (`ALTER TABLE`) ou recriado com `docker compose down -v`, **que apaga os dados**.
 
 ## Parar o banco
 
