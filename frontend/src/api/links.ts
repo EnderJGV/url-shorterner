@@ -86,3 +86,34 @@ export const createLink = (payload: CreateLinkPayload) =>
 
 export const getLink = (code: string, signal?: AbortSignal) =>
   request<LinkDetails>(`/links/${encodeURIComponent(code)}`, { signal })
+
+export type StatsDays = 7 | 30 | 90
+export type Device = 'mobile' | 'tablet' | 'desktop' | 'bot' | 'unknown'
+
+export interface Stats {
+  total: number
+  period_total: number
+  last_access: string | null
+  by_day: { date: string; clicks: number }[]
+  devices: { device: Device; clicks: number }[]
+}
+
+export interface Overview extends Stats {
+  links_total: number
+  links_active: number
+  top_links: { code: string; original_url: string; clicks: number }[]
+}
+
+export const listLinks = (signal?: AbortSignal) => request<LinkDetails[]>('/links', { signal })
+
+const statsQuery = (days: StatsDays) => {
+  // O fuso define em que dia cada acesso é contado
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+  return new URLSearchParams({ days: String(days), tz })
+}
+
+export const getLinkStats = (code: string, days: StatsDays, signal?: AbortSignal) =>
+  request<Stats>(`/links/${encodeURIComponent(code)}/stats?${statsQuery(days)}`, { signal })
+
+export const getOverview = (days: StatsDays, signal?: AbortSignal) =>
+  request<Overview>(`/api/stats?${statsQuery(days)}`, { signal })

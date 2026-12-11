@@ -1,35 +1,29 @@
-import { useState } from 'react'
-import type { Link } from './api/links'
-import { Header } from './components/Header'
-import { LinkForm } from './components/LinkForm'
-import { LinkList } from './components/LinkList'
-import { LinkResult } from './components/LinkResult'
-import { useSavedLinks } from './hooks/useSavedLinks'
+import { useEffect } from 'react'
+import { Sidebar } from './components/Sidebar'
+import { useHashRoute } from './hooks/useHashRoute'
+import { DashboardPage } from './pages/DashboardPage'
+import { LinkPage } from './pages/LinkPage'
+import { LinksPage } from './pages/LinksPage'
 
 export function App() {
-  const { links, save, remove } = useSavedLinks()
-  const [created, setCreated] = useState<Link | null>(null)
+  const route = useHashRoute()
+  const code = route.page === 'link' ? route.code : null
 
-  const onCreated = (link: Link) => {
-    save(link)
-    setCreated(link)
-  }
+  // Trocar o hash não muda a rolagem: a nova tela abriria no meio
+  useEffect(() => {
+    // Com chaves: navegadores novos devolvem uma Promise, que o React recusa
+    window.scrollTo(0, 0)
+  }, [route.page, code])
 
   return (
-    <div className="mx-auto max-w-4xl px-4 pb-20 sm:px-6">
-      <Header />
-      <main>
-        <div className="pt-12 pb-8 sm:pt-20 sm:pb-10">
-          <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-            Links curtos, do seu jeito.
-          </h1>
-          <p className="text-muted mt-4 max-w-2xl text-lg text-pretty">
-            Escolha o final do link, defina quando ele expira e acompanhe os cliques.
-          </p>
+    <div className="md:flex">
+      <Sidebar page={route.page} />
+      <main className="min-w-0 flex-1 px-4 pt-6 pb-16 sm:px-8 sm:pt-8">
+        <div className="mx-auto max-w-5xl">
+          {route.page === 'dashboard' && <DashboardPage />}
+          {route.page === 'links' && <LinksPage />}
+          {code && <LinkPage key={code} code={code} />}
         </div>
-        <LinkForm onCreated={onCreated} />
-        {created && <LinkResult link={created} />}
-        <LinkList links={links} onRemove={remove} />
       </main>
     </div>
   )

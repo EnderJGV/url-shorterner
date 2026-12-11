@@ -1,23 +1,68 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import type { LinkDetails, Overview, Stats } from '../api/links'
 import { App } from '../App'
+import { axisStep } from '../components/DailyChart'
+import { parseRoute } from '../hooks/useHashRoute'
 import { createQueryClient } from '../queryClient'
 
-const link = {
+const promo: LinkDetails = {
   code: 'promo',
   original_url: 'https://exemplo.com/',
   expires_at: null,
   max_clicks: 5,
   is_active: true,
+  created_at: '2026-01-01T00:00:00Z',
+  clicks: 2,
+  status: 'active',
 }
-const details = { ...link, created_at: '2026-01-01T00:00:00Z', clicks: 2, status: 'active' }
+const old: LinkDetails = { ...promo, code: 'antigo', original_url: 'https://velho.com/', clicks: 5, status: 'expired' }
+
+const stats: Stats = {
+  total: 12,
+  period_total: 10,
+  last_access: '2026-12-11T15:00:00Z',
+  by_day: [
+    { date: '2026-12-09', clicks: 3 },
+    { date: '2026-12-10', clicks: 0 },
+    { date: '2026-12-11', clicks: 7 },
+  ],
+  devices: [
+    { device: 'mobile', clicks: 9 },
+    { device: 'bot', clicks: 1 },
+  ],
+}
+const overview: Overview = {
+  ...stats,
+  links_total: 4,
+  links_active: 3,
+  top_links: [{ code: 'promo', original_url: 'https://exemplo.com/', clicks: 8 }],
+}
+const noClicks = { period_total: 0, by_day: stats.by_day.map((day) => ({ ...day, clicks: 0 })), devices: [] }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
+const notFound = () => json(404, { detail: 'Link não encontrado' })
 
-function setup(post: () => Response | Promise<Response>, get = () => json(200, details)) {
-  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => (init?.method === 'POST' ? post() : get()))
+type Handler = () => Response | Promise<Response>
+
+function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post', Handler>> = {}) {
+  window.location.hash = hash
+  const api = {
+    overview: () => json(200, overview),
+    list: () => json(200, [promo, old]),
+    link: () => json(200, promo),
+    stats: () => json(200, stats),
+    post: () => json(201, promo),
+    ...handlers,
+  }
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') return api.post()
+    if (url.startsWith('/api/stats?')) return api.overview()
+    if (url === '/links') return api.list()
+    return url.includes('/stats?') ? api.stats() : api.link()
+  })
   vi.stubGlobal('fetch', fetchMock)
   render(
     <QueryClientProvider client={createQueryClient()}>
@@ -30,31 +75,127 @@ function setup(post: () => Response | Promise<Response>, get = () => json(200, d
 type User = ReturnType<typeof userEvent.setup>
 
 async function submit(user: User, url = 'exemplo.com') {
-  await user.type(screen.getByLabelText('URL original'), url)
+  await user.click(screen.getByRole('button', { name: 'Novo link' }))
+  if (url) await user.type(screen.getByLabelText('URL original'), url)
   await user.click(screen.getByRole('button', { name: 'Encurtar' }))
 }
 
-describe('App', () => {
-  it('cria um link, mostra o resultado e salva na lista', async () => {
-    const { user, fetchMock } = setup(() => json(201, link))
-    await submit(user)
+const row = (text: string) => within(screen.getByText(text).closest('li')!)
 
+describe('Menu', () => {
+  it('abre no dashboard e navega até os links e um link', async () => {
+    const { user } = setup('')
+    const menu = within(screen.getByRole('navigation', { name: 'Principal' }))
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(menu.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
+
+    await user.click(menu.getByRole('link', { name: 'Links' }))
+    expect(await screen.findByRole('heading', { name: 'Links' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('link', { name: 'Ver acessos de promo' }))
+    expect(await screen.findByRole('heading', { name: '/promo' })).toBeInTheDocument()
+    expect(menu.getByRole('link', { name: 'Links' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it.each([
+    ['', { page: 'dashboard' }],
+    ['#/outra', { page: 'dashboard' }],
+    ['#/links', { page: 'links' }],
+    ['#/links/', { page: 'links' }],
+    ['#/links/a_b-1', { page: 'link', code: 'a_b-1' }],
+  ])('entende o endereço "%s"', (hash, route) => expect(parseRoute(hash)).toEqual(route))
+})
+
+describe('Dashboard', () => {
+  it('mostra os totais, os links mais acessados e os aparelhos', async () => {
+    setup('')
+    expect(await screen.findByText('3 de 4')).toBeInTheDocument()
+    expect(row('/promo').getByText('80%')).toBeInTheDocument()
+    expect(row('Demais').getByText('2')).toBeInTheDocument()
+    expect(row('Celular').getByText('90%')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '/promo' })).toHaveAttribute('href', '#/links/promo')
+  })
+
+  it('percorre os dias pelo teclado', async () => {
+    const { user } = setup('')
+    const chart = await screen.findByRole('group', { name: /Gráfico de acessos por dia/ })
+    await user.click(chart)
+    await user.keyboard('{End}')
+    expect(within(chart).getByText('7 acessos')).toBeInTheDocument()
+    await user.keyboard('{Home}')
+    expect(within(chart).getByText('3 acessos')).toBeInTheDocument()
+    await user.keyboard('{ArrowRight}')
+    expect(within(chart).getByText('0 acessos')).toBeInTheDocument()
+  })
+
+  it('busca outro período no fuso do navegador', async () => {
+    const { user, fetchMock } = setup('')
+    await user.click(screen.getByRole('button', { name: '7 dias' }))
+    const url = new URL(fetchMock.mock.calls.at(-1)![0], 'http://localhost')
+    expect(url.searchParams.get('days')).toBe('7')
+    expect(url.searchParams.get('tz')).toBeTruthy()
+  })
+
+  it.each([
+    [{ ...overview, ...noClicks, total: 0, last_access: null }, /Nenhum acesso ainda/],
+    [{ ...overview, ...noClicks }, /Nenhum acesso neste período/],
+  ])('explica quando não há acessos', async (body, message) => {
+    setup('', { overview: () => json(200, body) })
+    expect(await screen.findByText(message)).toBeInTheDocument()
+  })
+
+  it('deixa tentar de novo quando a busca falha', async () => {
+    let ok = false
+    const { user } = setup('', { overview: () => (ok ? json(200, overview) : json(404, { detail: 'Falhou' })) })
+    expect(await screen.findByText('Falhou')).toBeInTheDocument()
+    ok = true
+    await user.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(await screen.findByText('3 de 4')).toBeInTheDocument()
+  })
+})
+
+describe('Links', () => {
+  it('lista os links cadastrados, busca e filtra', async () => {
+    const { user } = setup('#/links')
+    expect(await screen.findByText('/promo')).toBeInTheDocument()
+    expect(row('/promo').getByText('2 de 5 cliques')).toBeInTheDocument()
+    expect(row('/antigo').getByText('Expirado')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Expirados' }))
+    expect(screen.queryByText('/promo')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Todos' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar links' }), 'EXEMPLO')
+    expect(screen.getByText('/promo')).toBeInTheDocument()
+    expect(screen.queryByText('/antigo')).not.toBeInTheDocument()
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar links' }), 'xyz')
+    expect(screen.getByText(/Nenhum link encontrado/)).toBeInTheDocument()
+  })
+
+  it('cria um link e atualiza a lista', async () => {
+    let all: LinkDetails[] = []
+    const { user, fetchMock } = setup('#/links', {
+      list: () => json(200, all),
+      post: () => {
+        all = [promo]
+        return json(201, promo)
+      },
+    })
+    expect(await screen.findByText(/Nenhum link cadastrado/)).toBeInTheDocument()
+    await submit(user)
     expect(await screen.findByRole('status', { name: 'Link criado' })).toHaveTextContent('127.0.0.1:8000/promo')
     expect(await screen.findByText('2 de 5 cliques')).toBeInTheDocument()
-    expect(screen.getByText('Ativo')).toBeInTheDocument()
-    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ original_url: 'https://exemplo.com' })
-    expect(localStorage.getItem('saved-links')).toContain('promo')
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ original_url: 'https://exemplo.com' })
   })
 
   it('valida antes de chamar a API', async () => {
-    const { user, fetchMock } = setup(() => json(201, link))
-    await user.click(screen.getByRole('button', { name: 'Encurtar' }))
+    const { user, fetchMock } = setup('#/links')
+    await submit(user, '')
     expect(await screen.findByText('Cole a URL que você quer encurtar.')).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
   })
 
   it('abre as opções e mostra o erro quando o alias já existe', async () => {
-    const { user } = setup(() => json(409, { detail: 'Código já está em uso' }))
+    const { user } = setup('#/links', { post: () => json(409, { detail: 'Código já está em uso' }) })
     await submit(user)
     expect(await screen.findByText('Esse final já está em uso. Tente outro.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Opções' })).toHaveAttribute('aria-expanded', 'true')
@@ -65,27 +206,43 @@ describe('App', () => {
       { loc: ['body', 'custom_alias'], type: 'value_error', msg: 'Value error, Esse nome é reservado. Escolha outro.' },
       { loc: ['body', 'max_clicks'], type: 'greater_than', msg: 'Input should be greater than 0' },
     ]
-    const { user } = setup(() => json(422, { detail }))
+    const { user } = setup('#/links', { post: () => json(422, { detail }) })
     await submit(user)
     expect(await screen.findByText('Esse nome é reservado. Escolha outro.')).toBeInTheDocument()
     expect(screen.getByText('Confira o limite de cliques.')).toBeInTheDocument()
   })
 
   it('avisa quando a API está fora do ar', async () => {
-    const { user } = setup(() => Promise.reject(new TypeError('Failed to fetch')))
+    const { user } = setup('#/links', { post: () => Promise.reject(new TypeError('Failed to fetch')) })
     await submit(user)
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível falar com o servidor')
   })
+})
 
-  it('carrega a lista salva, indica links apagados e remove', async () => {
-    localStorage.setItem('saved-links', JSON.stringify([{ code: 'promo', original_url: 'https://exemplo.com/' }]))
-    const { user } = setup(
-      () => json(201, link),
-      () => json(404, { detail: 'Link não encontrado' }),
-    )
-    expect(await screen.findByText('Não existe mais')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /^Remover promo/ }))
-    expect(screen.queryByText('/promo')).not.toBeInTheDocument()
-    expect(localStorage.getItem('saved-links')).toBe('[]')
+describe('Acessos de um link', () => {
+  it('mostra os dados só daquele link', async () => {
+    const { fetchMock } = setup('#/links/promo')
+    expect(await screen.findByText('Ativo')).toBeInTheDocument()
+    expect(await screen.findByText('Celular')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/links/promo/stats?'))).toBe(true)
+  })
+
+  it('avisa quando o link não existe', async () => {
+    setup('#/links/nada', { link: notFound, stats: notFound })
+    expect(await screen.findByText(/Este link não existe/)).toBeInTheDocument()
+  })
+})
+
+describe('axisStep', () => {
+  it.each([
+    [0, 1],
+    [1, 1],
+    [3, 2],
+    [7, 5],
+    [12, 10],
+    [41, 30],
+    [999, 500],
+  ])('para o máximo %i usa passos de %i', (max, step) => {
+    expect(axisStep(max)).toBe(step)
   })
 })
