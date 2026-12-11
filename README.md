@@ -134,6 +134,7 @@ Para parar o banco sem perder os dados, use `docker compose down`.
 | `COOKIE_SECURE` | Use `true` quando o site estiver em HTTPS | `false` |
 | `ALLOW_SIGNUP` | `false` impede a criação de novas contas | `true` |
 | `GEOIP_DB_PATH` | Arquivo com a base de regiões | `data/geoip.mmdb` |
+| `LOCAL_ACCESS_IP` | Só para desenvolvimento: seu IP público, usado na região dos acessos locais | vazio |
 
 As variáveis da interface são opcionais e estão em [`frontend/.env.example`](frontend/.env.example).
 
@@ -162,7 +163,8 @@ Antes de migrar um banco com dados importantes, faça uma cópia com `pg_dump`.
 - **Base de regiões:** [DB-IP City Lite](https://db-ip.com/db/lite.php), gratuita, com licença CC BY 4.0. É atualizada todo
   mês: rode `uv run scripts/download_geoip.py` de novo para renovar.
 - **Precisão:** o país costuma estar certo, mas a cidade pode errar, e VPN ou rede móvel distorcem o resultado. Acessos
-  do próprio computador ou da rede local não têm região.
+  do próprio computador ou da rede local não têm região, a não ser que você preencha `LOCAL_ACCESS_IP` com o seu IP
+  público. Deixe vazio ao publicar.
 - **Atrás de um proxy** (Nginx, Caddy, Cloudflare), defina `FORWARDED_ALLOW_IPS` no ambiente da API com o IP do proxy. Sem
   isso, todos os acessos parecem vir dele. Não use `*` se a API também for acessível diretamente: qualquer pessoa
   poderia inventar o próprio IP.

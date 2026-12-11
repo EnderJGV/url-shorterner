@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import IPvAnyAddress, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Raiz do projeto, para achar o .env de qualquer diretório
@@ -24,8 +24,15 @@ class Settings(BaseSettings):
 
     # Base que informa a região dos acessos (scripts/download_geoip.py)
     geoip_db_path: Path = Path("data/geoip.mmdb")
+    # Só para desenvolvimento: IP público usado na região dos acessos feitos do próprio computador ou rede
+    local_access_ip: IPvAnyAddress | None = None
 
     model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", extra="ignore")
+
+    @field_validator("local_access_ip", mode="before")
+    @classmethod
+    def empty_ip_means_none(cls, value: object) -> object:
+        return value or None
 
     @field_validator("cors_origins")
     @classmethod

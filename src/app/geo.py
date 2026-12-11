@@ -41,7 +41,10 @@ def locate(ip: str | None) -> Location:
     try:
         address = ipaddress.ip_address(ip)
         # IPv4 recebido em uma conexão IPv6, como ::ffff:8.8.8.8
-        record = reader.get(getattr(address, "ipv4_mapped", None) or address)
+        address = getattr(address, "ipv4_mapped", None) or address
+        if address.is_private and settings.local_access_ip:
+            address = settings.local_access_ip
+        record = reader.get(address)
     except (ValueError, maxminddb.InvalidDatabaseError):
         return Location()
 

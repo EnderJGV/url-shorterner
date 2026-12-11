@@ -27,6 +27,7 @@ with psycopg.connect(
 import app.config  # noqa: E402
 
 os.environ["DB_NAME"] = TEST_DB
+os.environ["LOCAL_ACCESS_IP"] = ""
 os.environ["GEOIP_DB_PATH"] = "nao-existe.mmdb"  # os testes não dependem do download
 app.config.settings = Settings()
 

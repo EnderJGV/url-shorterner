@@ -6,6 +6,7 @@ from conftest import register
 from fastapi.testclient import TestClient
 
 from app import geo, services
+from app.config import Settings, settings
 from app.geo import Location
 from app.traffic import add_campaign, describe_visit
 
@@ -98,6 +99,16 @@ def test_locate(monkeypatch):
     assert geo.locate("10.0.0.1") == Location()
     monkeypatch.setattr(geo, "get_reader", lambda: None)
     assert geo.locate("200.1.2.3") == Location()
+
+
+def test_local_access_uses_the_configured_ip(monkeypatch):
+    reader = FakeReader({"country": {"iso_code": "BR"}})
+    monkeypatch.setattr(geo, "get_reader", lambda: reader)
+    monkeypatch.setattr(settings, "local_access_ip", Settings(local_access_ip="200.1.2.3").local_access_ip)
+    for ip in ("127.0.0.1", "::1", "192.168.0.5", "8.8.8.8"):
+        assert geo.locate(ip).country == "BR"
+    # Quem vem da internet continua com o próprio IP
+    assert reader.asked == ["200.1.2.3", "200.1.2.3", "200.1.2.3", "8.8.8.8"]
 
 
 def test_stats_by_region_source_and_campaign(client, monkeypatch):
