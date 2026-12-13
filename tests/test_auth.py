@@ -19,7 +19,7 @@ def login(client, email="ana@example.com", password="senha-de-teste"):
 
 def test_register_logs_in_and_hides_the_password(anonymous):
     response = register(anonymous, email="Ana@Example.com", name="  Ana  ")
-    assert (response.status_code, response.json()) == (201, {"name": "Ana", "email": "ana@example.com"})
+    assert (response.status_code, response.json()) == (201, {"name": "Ana", "email": "ana@example.com", "email_verified": False})
     assert anonymous.get("/api/auth/me").json()["email"] == "ana@example.com"
 
     cookie = response.headers["set-cookie"]
@@ -79,7 +79,10 @@ def test_expired_session_is_rejected(client):
 
 def test_every_admin_route_requires_login(anonymous):
     """Percorre as rotas de verdade, para uma nova não ficar aberta por descuido."""
-    public = {"/api/auth/register", "/api/auth/login", "/api/auth/logout", "/api/health"}
+    public = {
+        "/api/auth/register", "/api/auth/login", "/api/auth/logout", "/api/health",
+        "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/verify-email",
+    }
     checked = 0
     for path, methods in anonymous.get("/openapi.json").json()["paths"].items():
         if not path.startswith("/api/") or path in public:

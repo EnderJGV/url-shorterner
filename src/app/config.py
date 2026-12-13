@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import IPvAnyAddress, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,6 +22,18 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     # false impede novas contas
     allow_signup: bool = True
+    # Endereço da interface, usado nos links enviados por e-mail. Vazio: o do Vite, em desenvolvimento
+    app_url: str = ""
+
+    # E-mail. Sem SMTP_HOST, os e-mails só aparecem no log da API
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "URL Shortener <nao-responda@localhost>"
+    # starttls (porta 587), ssl (porta 465) ou none (Mailpit, em desenvolvimento)
+    smtp_tls: Literal["starttls", "ssl", "none"] = "starttls"
+
     # false desliga o limite de tentativas e de requisições (não use em produção)
     rate_limit_enabled: bool = True
 
@@ -42,6 +55,10 @@ class Settings(BaseSettings):
         if "*" in value:
             raise ValueError("CORS_ORIGINS não aceita *: qualquer site poderia usar o login de quem o visita")
         return value
+
+    @property
+    def app_base_url(self) -> str:
+        return self.app_url.rstrip("/") or "http://localhost:5173"
 
     @property
     def geoip_file(self) -> Path:

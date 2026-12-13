@@ -54,8 +54,25 @@ class Register(BaseModel):
 class UserResponse(BaseModel):
     name: str
     email: str
+    email_verified: bool
 
     model_config = {"from_attributes": True}
+
+
+class ForgotPassword(BaseModel):
+    email: Email
+
+
+Token = Annotated[str, StringConstraints(min_length=20, max_length=100)]
+
+
+class ResetPassword(BaseModel):
+    token: Token
+    password: str = Field(min_length=8, max_length=128)
+
+
+class VerifyEmail(BaseModel):
+    token: Token
 
 
 class LinkCreate(BaseModel):

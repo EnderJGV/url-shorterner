@@ -1,13 +1,22 @@
 """Conta: criar, entrar, sair e saber quem está conectado."""
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy import exists, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import models, schemas
-from app.auth import CurrentUser, check_password, end_session, hash_password, start_session
+from app import mailer, models, schemas
+from app.auth import (
+    CurrentUser,
+    check_password,
+    create_user_token,
+    end_all_sessions,
+    end_session,
+    hash_password,
+    start_session,
+    use_user_token,
+)
 from app.config import settings
 from app.database import get_db
 from app.ratelimit import client_ip, hit, reset
@@ -22,6 +31,11 @@ LOGIN_LIMIT_PER_ACCOUNT = 5  # por IP e e-mail: segura quem tenta adivinhar uma 
 LOGIN_LIMIT_PER_IP = 20  # segura quem testa muitos e-mails
 SIGNUP_WINDOW = timedelta(hours=1)
 SIGNUP_LIMIT_PER_IP = 5
+EMAIL_WINDOW = timedelta(hours=1)
+EMAIL_LIMIT = 3  # e-mails de senha ou confirmação por hora, para não virar spam
+RESET_DURATION = timedelta(hours=1)
+VERIFY_DURATION = timedelta(days=7)
+INVALID_LINK = "Este link é inválido ou já expirou. Peça um novo."
 
 
 def _join_workspace(user: models.User, db: Session) -> None:
@@ -39,8 +53,14 @@ def _join_workspace(user: models.User, db: Session) -> None:
 
 
 @router.post("/register", response_model=schemas.UserResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: schemas.Register, request: Request, response: Response, db: Session = Depends(get_db)):
-    """Cria a conta e já entra nela."""
+def register(
+    payload: schemas.Register,
+    request: Request,
+    response: Response,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Cria a conta, já entra nela e envia o e-mail de confirmação."""
     if not settings.allow_signup:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Novas contas estão desativadas.")
     hit(f"register:{client_ip(request)}", SIGNUP_LIMIT_PER_IP, SIGNUP_WINDOW)
@@ -57,7 +77,9 @@ def register(payload: schemas.Register, request: Request, response: Response, db
             status_code=status.HTTP_409_CONFLICT, detail="Já existe uma conta com este e-mail."
         )
     _join_workspace(user, db)
-    start_session(user, response, db)
+    token = create_user_token(user, "verify_email", VERIFY_DURATION, db)
+    start_session(user, response, db)  # grava também o token
+    background_tasks.add_task(mailer.send_email_verification, user.email, user.name, token)
     return user
 
 
@@ -84,3 +106,62 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 @router.get("/me", response_model=schemas.UserResponse)
 def me(user: CurrentUser):
     return user
+
+
+@router.post("/forgot-password", status_code=status.HTTP_204_NO_CONTENT)
+def forgot_password(
+    payload: schemas.ForgotPassword,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Envia o link para criar uma nova senha. Responde igual se o e-mail não tem conta, para não revelar quem tem."""
+    hit(f"forgot-ip:{client_ip(request)}", SIGNUP_LIMIT_PER_IP, EMAIL_WINDOW)
+    hit(f"forgot:{payload.email}", EMAIL_LIMIT, EMAIL_WINDOW)
+    user = db.scalar(select(models.User).where(models.User.email == payload.email))
+    if user is None:
+        return
+    token = create_user_token(user, "reset_password", RESET_DURATION, db)
+    db.commit()
+    background_tasks.add_task(mailer.send_password_reset, user.email, user.name, token)
+
+
+@router.post("/reset-password", response_model=schemas.UserResponse)
+def reset_password(
+    payload: schemas.ResetPassword, request: Request, response: Response, db: Session = Depends(get_db)
+):
+    """Troca a senha, desconecta todos os aparelhos e já entra com a nova."""
+    hit(f"token-ip:{client_ip(request)}", LOGIN_LIMIT_PER_IP, LOGIN_WINDOW)
+    user = use_user_token(payload.token, "reset_password", db)
+    if user is None:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK)
+    user.password_hash = hash_password(payload.password)
+    # Quem recebeu o link no e-mail provou que o e-mail é seu
+    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)
+    end_all_sessions(user, db)
+    start_session(user, response, db)
+    return user
+
+
+@router.post("/verify-email", response_model=schemas.UserResponse)
+def verify_email(payload: schemas.VerifyEmail, request: Request, db: Session = Depends(get_db)):
+    """Confirma o e-mail. Não exige login: o link pode ser aberto em outro aparelho."""
+    hit(f"token-ip:{client_ip(request)}", LOGIN_LIMIT_PER_IP, LOGIN_WINDOW)
+    user = use_user_token(payload.token, "verify_email", db)
+    if user is None:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK)
+    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)
+    db.commit()
+    return user
+
+
+@router.post("/resend-verification", status_code=status.HTTP_204_NO_CONTENT)
+def resend_verification(user: CurrentUser, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    if user.email_verified:
+        return
+    hit(f"verify:{user.id}", EMAIL_LIMIT, EMAIL_WINDOW)
+    token = create_user_token(user, "verify_email", VERIFY_DURATION, db)
+    db.commit()
+    background_tasks.add_task(mailer.send_email_verification, user.email, user.name, token)

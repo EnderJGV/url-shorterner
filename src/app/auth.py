@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models import Membership, User, UserSession
+from app.models import Membership, User, UserSession, UserToken
 from app.ratelimit import hit
 
 COOKIE = "session"
@@ -36,7 +36,7 @@ def check_password(user: User | None, password: str) -> bool:
     return user is not None
 
 
-def _hash_token(token: str) -> str:
+def hash_token(token: str) -> str:
     # SHA-256 basta: o token já é aleatório, diferente de uma senha
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -51,14 +51,42 @@ def start_session(user: User, response: Response, db: Session) -> None:
     now = datetime.now(timezone.utc)
     db.execute(delete(UserSession).where(UserSession.user_id == user.id, UserSession.expires_at <= now))
     token = secrets.token_urlsafe(32)
-    db.add(UserSession(token_hash=_hash_token(token), user_id=user.id, expires_at=now + SESSION_DURATION))
+    db.add(UserSession(token_hash=hash_token(token), user_id=user.id, expires_at=now + SESSION_DURATION))
     db.commit()
     response.set_cookie(COOKIE, token, max_age=int(SESSION_DURATION.total_seconds()), **_cookie_options())
 
 
+def end_all_sessions(user: User, db: Session) -> None:
+    """Desconecta a conta em todos os aparelhos, como depois de trocar a senha."""
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+
+
+def create_user_token(user: User, purpose: str, duration: timedelta, db: Session) -> str:
+    """Novo link de uso único. Os anteriores com o mesmo propósito deixam de valer."""
+    db.execute(delete(UserToken).where(UserToken.user_id == user.id, UserToken.purpose == purpose))
+    token = secrets.token_urlsafe(32)
+    db.add(UserToken(
+        token_hash=hash_token(token), user_id=user.id, purpose=purpose,
+        expires_at=datetime.now(timezone.utc) + duration,
+    ))
+    return token
+
+
+def use_user_token(token: str, purpose: str, db: Session) -> User | None:
+    """Consome o link: válido uma única vez. None se não existe, venceu ou é de outro propósito."""
+    stored = db.scalar(
+        delete(UserToken)
+        .where(UserToken.token_hash == hash_token(token), UserToken.purpose == purpose)
+        .returning(UserToken)
+    )
+    if stored is None or stored.expires_at <= datetime.now(timezone.utc):
+        return None
+    return db.get(User, stored.user_id)
+
+
 def end_session(request: Request, response: Response, db: Session) -> None:
     if token := request.cookies.get(COOKIE):
-        db.execute(delete(UserSession).where(UserSession.token_hash == _hash_token(token)))
+        db.execute(delete(UserSession).where(UserSession.token_hash == hash_token(token)))
         db.commit()
     response.delete_cookie(COOKIE, **_cookie_options())
 
@@ -69,7 +97,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
         select(User)
         .join(UserSession)
         .where(
-            UserSession.token_hash == _hash_token(token),
+            UserSession.token_hash == hash_token(token),
             UserSession.expires_at > datetime.now(timezone.utc),
         )
     )

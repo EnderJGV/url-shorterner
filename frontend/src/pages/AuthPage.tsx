@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowBigUp,
+  ArrowLeft,
   ArrowRight,
   ChartColumn,
   CircleAlert,
@@ -10,6 +11,7 @@ import {
   LoaderCircle,
   LockKeyhole,
   Mail,
+  MailCheck,
   Moon,
   Pencil,
   QrCode,
@@ -20,12 +22,12 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
-import { login, register as createAccount } from '../api/auth'
+import { forgotPassword, login, register as createAccount } from '../api/auth'
 import { Field } from '../components/Field'
 import { ShortenIllustration } from '../components/ShortenIllustration'
 import { useTheme } from '../hooks/useTheme'
 import { setUser } from '../queryClient'
-import { loginSchema, registerSchema, type AuthValues } from '../schemas/auth'
+import { forgotSchema, loginSchema, registerSchema, type AuthValues } from '../schemas/auth'
 
 type Mode = 'login' | 'register'
 
@@ -55,6 +57,7 @@ const MODES: Mode[] = ['login', 'register']
 
 export function AuthPage() {
   const [mode, setMode] = useState<Mode>('login')
+  const [forgot, setForgot] = useState(false)
   // O e-mail digitado continua lá quando se troca entre entrar e criar conta
   const email = useRef('')
   const tabs = useRef<Record<Mode, HTMLButtonElement | null>>({ login: null, register: null })
@@ -69,15 +72,18 @@ export function AuthPage() {
     tabs.current[target]?.focus()
   }
 
+  if (forgot) {
+    return (
+      <AuthLayout>
+        <div className="card animate-rise p-6 sm:p-8">
+          <ForgotForm email={email} onBack={() => setForgot(false)} />
+        </div>
+      </AuthLayout>
+    )
+  }
+
   return (
-    <div className="relative flex min-h-dvh flex-col md:flex-row">
-      <BrandPanel />
-      <div className="absolute top-4 right-4 md:top-6 md:right-6">
-        <ThemeButton />
-      </div>
-      <main className="flex flex-1 flex-col px-4 py-6 sm:px-8 md:py-12">
-        <div className="flex flex-1 justify-center md:items-center">
-          <div className="w-full max-w-md py-6">
+    <AuthLayout>
             <div className="card p-6 sm:p-8">
               <div
                 role="tablist"
@@ -108,16 +114,114 @@ export function AuthPage() {
               <div id="auth-panel" role="tabpanel" aria-labelledby={`tab-${mode}`} key={mode} className="animate-rise">
                 <h1 className="mt-7 text-2xl font-semibold tracking-tight">{text.title}</h1>
                 <p className="text-muted mt-1.5 text-sm text-pretty">{text.subtitle}</p>
-                <AuthForm mode={mode} email={email} />
+                <AuthForm mode={mode} email={email} onForgot={() => setForgot(true)} />
               </div>
             </div>
             <p className="text-muted mt-6 text-center text-xs text-pretty">
               A sessão usa um cookie HttpOnly e a senha é guardada com Argon2.
             </p>
-          </div>
+    </AuthLayout>
+  )
+}
+
+/** Painel da marca ao lado e o conteúdo centralizado: entrar, criar conta e os links enviados por e-mail. */
+export function AuthLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative flex min-h-dvh flex-col md:flex-row">
+      <BrandPanel />
+      <div className="absolute top-4 right-4 md:top-6 md:right-6">
+        <ThemeButton />
+      </div>
+      <main className="flex flex-1 flex-col px-4 py-6 sm:px-8 md:py-12">
+        <div className="flex flex-1 justify-center md:items-center">
+          <div className="w-full max-w-md py-6">{children}</div>
         </div>
       </main>
     </div>
+  )
+}
+
+function ForgotForm({ email, onBack }: { email: { current: string }; onBack: () => void }) {
+  const { register, handleSubmit, formState, getValues } = useForm<{ email: string }>({
+    resolver: zodResolver(forgotSchema),
+    defaultValues: { email: email.current },
+  })
+  const mutation = useMutation({
+    mutationFn: ({ email }: { email: string }) => forgotPassword(email),
+    networkMode: 'always',
+  })
+  const error = formState.errors.email?.message
+
+  return (
+    <>
+      <button type="button" onClick={onBack} className="text-muted hover:text-ink flex items-center gap-1.5 text-sm">
+        <ArrowLeft size={16} aria-hidden /> Voltar para entrar
+      </button>
+      <h1 className="mt-6 text-2xl font-semibold tracking-tight">Esqueci a senha</h1>
+      {mutation.isSuccess ? (
+        <div role="status" className="mt-4 space-y-3 text-sm text-pretty">
+          <p className="bg-success-soft text-success flex items-start gap-2 rounded-md px-3 py-2.5">
+            <MailCheck size={18} aria-hidden className="mt-px shrink-0" />
+            Se houver uma conta com {getValues('email')}, enviamos um link para criar uma nova senha.
+          </p>
+          <p className="text-muted">O link vale por 1 hora. Não chegou? Confira o spam.</p>
+        </div>
+      ) : (
+        <>
+          <p className="text-muted mt-1.5 text-sm text-pretty">
+            Digite o e-mail da sua conta. Enviaremos um link para você criar uma nova senha.
+          </p>
+          <form onSubmit={handleSubmit((values) => mutation.mutate(values))} noValidate className="mt-6 space-y-5">
+            <Field id="forgot-email" label="E-mail" hint="" error={error}>
+              <WithIcon icon={Mail}>
+                <input
+                  id="forgot-email"
+                  type="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="voce@exemplo.com"
+                  className="field pl-10"
+                  aria-invalid={Boolean(error)}
+                  aria-describedby="forgot-email-note"
+                  {...register('email')}
+                />
+              </WithIcon>
+            </Field>
+            <FormError error={mutation.error} />
+            <SubmitButton pending={mutation.isPending}>Enviar link</SubmitButton>
+          </form>
+        </>
+      )}
+    </>
+  )
+}
+
+export function FormError({ error }: { error: Error | null }) {
+  if (!error) return null
+  return (
+    <p role="alert" className="bg-danger-soft text-danger flex items-start gap-2 rounded-md px-3 py-2.5 text-sm">
+      <CircleAlert size={18} aria-hidden className="mt-px shrink-0" />
+      {error.message}
+    </p>
+  )
+}
+
+export function SubmitButton({ pending, children }: { pending: boolean; children: ReactNode }) {
+  return (
+    <button type="submit" disabled={pending} className="btn-primary group h-11 w-full">
+      {pending ? (
+        <>
+          <LoaderCircle size={18} aria-hidden className="animate-spin" />
+          Aguarde…
+        </>
+      ) : (
+        <>
+          {children}
+          <ArrowRight size={18} aria-hidden className="transition-transform group-hover:translate-x-0.5" />
+        </>
+      )}
+    </button>
   )
 }
 
@@ -169,7 +273,7 @@ function ThemeButton() {
   )
 }
 
-function AuthForm({ mode, email }: { mode: Mode; email: { current: string } }) {
+function AuthForm({ mode, email, onForgot }: { mode: Mode; email: { current: string }; onForgot: () => void }) {
   const isNew = mode === 'register'
   const queryClient = useQueryClient()
   const [showPassword, setShowPassword] = useState(false)
@@ -257,33 +361,20 @@ function AuthForm({ mode, email }: { mode: Mode; email: { current: string } }) {
           </p>
         )}
         {isNew && <Strength password={password} />}
+        {!isNew && (
+          <button type="button" onClick={onForgot} className="text-accent text-sm font-medium hover:underline">
+            Esqueci a senha
+          </button>
+        )}
       </Field>
 
-      {mutation.error && (
-        <p role="alert" className="bg-danger-soft text-danger flex items-start gap-2 rounded-md px-3 py-2.5 text-sm">
-          <CircleAlert size={18} aria-hidden className="mt-px shrink-0" />
-          {mutation.error.message}
-        </p>
-      )}
-
-      <button type="submit" disabled={mutation.isPending} className="btn-primary group h-11 w-full">
-        {mutation.isPending ? (
-          <>
-            <LoaderCircle size={18} aria-hidden className="animate-spin" />
-            Aguarde…
-          </>
-        ) : (
-          <>
-            {TEXT[mode].submit}
-            <ArrowRight size={18} aria-hidden className="transition-transform group-hover:translate-x-0.5" />
-          </>
-        )}
-      </button>
+      <FormError error={mutation.error} />
+      <SubmitButton pending={mutation.isPending}>{TEXT[mode].submit}</SubmitButton>
     </form>
   )
 }
 
-function WithIcon({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+export function WithIcon({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (
     <div className="relative">
       <Icon size={18} aria-hidden className="text-muted pointer-events-none absolute top-1/2 left-3 -translate-y-1/2" />
@@ -308,7 +399,7 @@ export function passwordScore(password: string) {
   return Math.min(score, 4)
 }
 
-function Strength({ password }: { password: string }) {
+export function Strength({ password }: { password: string }) {
   if (!password) return null
   const score = passwordScore(password)
   const level = LEVELS[score]!
