@@ -42,6 +42,8 @@
   quem esquece a senha recebe um link para criar outra.
 - **Espaços:** separe links por projeto, cliente ou equipe. Cada espaço tem os próprios links e acessos, e a troca
   fica no menu lateral.
+- **Webhooks:** receba um POST assinado quando um link é criado, editado, excluído ou acessado, com novas tentativas
+  automáticas.
 - **Chaves de API:** use a API em scripts e automações sem login, com uma chave presa a um espaço.
 - **Atividade:** veja quem criou, editou, pausou ou excluiu cada link e quem entrou no espaço.
 - **Equipes:** convide pessoas por e-mail para um espaço, como dono, editor (cria e edita links) ou leitor (só vê).
@@ -122,7 +124,13 @@ uv run scripts/download_geoip.py
 
 Sem ela, tudo funciona, mas os acessos são gravados sem país, estado e cidade.
 
-**6. Em outro terminal, inicie a interface web**
+**6. Em outro terminal, inicie o worker**, que entrega os webhooks e faz as limpezas periódicas
+
+```bash
+uv run python -m app.worker
+```
+
+**7. Em outro terminal, inicie a interface web**
 
 ```bash
 cd frontend
@@ -171,6 +179,7 @@ docker compose -f docker-compose.prod.yml up -d --build --wait
 | `SHORT_URL_BASE` | Domínio dos links curtos, se for diferente do `APP_URL`. Links para ele são recusados | vazio |
 | `BLOCKLIST_PATH` | Arquivo com os [domínios bloqueados](#destinos-bloqueados) | `data/blocklist.txt` |
 | `SAFE_BROWSING_API_KEY` | Chave da Google Safe Browsing. Vazio: não consulta | vazio |
+| `ALLOW_PRIVATE_WEBHOOKS` | Só para desenvolvimento: aceita webhooks na rede local | `false` |
 | `GEOIP_DB_PATH` | Arquivo com a base de regiões | `data/geoip.mmdb` |
 | `LOCAL_ACCESS_IP` | Só para desenvolvimento: seu IP público, usado na região dos acessos locais | vazio |
 
@@ -241,6 +250,12 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `GET` | `/api/workspaces/{id}/api-keys` | Lista as chaves de API ativas (só quem é dono) |
 | `POST` | `/api/workspaces/{id}/api-keys` | Cria uma chave, `editor` ou `viewer`. O valor aparece só nesta resposta |
 | `DELETE` | `/api/workspaces/{id}/api-keys/{key_id}` | Revoga a chave |
+| `GET` | `/api/workspaces/{id}/webhooks` | Lista os webhooks (só quem é dono) |
+| `POST` | `/api/workspaces/{id}/webhooks` | Cria um webhook. O segredo da assinatura aparece só nesta resposta |
+| `PATCH` | `/api/workspaces/{id}/webhooks/{webhook_id}` | Muda o endereço, os eventos ou desativa. Reativar zera as falhas |
+| `DELETE` | `/api/workspaces/{id}/webhooks/{webhook_id}` | Exclui o webhook |
+| `POST` | `/api/workspaces/{id}/webhooks/{webhook_id}/test` | Envia um evento `ping` na hora e devolve o resultado |
+| `GET` | `/api/workspaces/{id}/webhooks/{webhook_id}/deliveries` | As 20 entregas mais recentes |
 | `GET` | `/api/invites/{token}` | Mostra o convite (espaço, quem convidou e o papel). Não exige login |
 | `POST` | `/api/invites/accept` | Aceita o convite. Exige estar conectado com o e-mail convidado |
 | `POST` | `/api/links` | Cria um link curto |
@@ -266,6 +281,22 @@ curl -X POST http://127.0.0.1:8000/api/links \n  -H "Authorization: Bearer us_ab
 A chave vale para as rotas de links, acessos, atividade e CSV de um único espaço, com no máximo o papel de quem a
 criou. Ela não acessa a conta nem gerencia espaços e equipes. As ações aparecem na atividade em nome de quem criou a
 chave.
+
+### Webhooks
+
+Cada evento escolhido (`link.created`, `link.updated`, `link.deleted` ou `click.created`) vira um `POST` com JSON:
+
+```json
+{"event": "link.created", "created_at": "2026-12-13T18:00:00+00:00", "data": {"code": "promo", "original_url": "https://example.com/", ...}}
+```
+
+- **Assinatura:** o cabeçalho `X-Signature` traz `sha256=` e o HMAC-SHA256 do corpo com o segredo do webhook. Compare
+  com o que você calcular antes de confiar no conteúdo.
+- **Entrega:** feita pelo worker (`uv run python -m app.worker`), com até 8 tentativas e espera crescente entre elas.
+  Depois de 5 eventos seguidos sem entrega, o webhook é desativado.
+- **Rede interna:** endereços como `localhost`, `10.x` e `192.168.x` são recusados. Para testar no seu computador, use
+  `ALLOW_PRIVATE_WEBHOOKS=true`.
+- **Privacidade:** `click.created` traz o aparelho, a região, a origem e as UTMs, nunca o IP.
 
 ### Criar um link
 
@@ -359,7 +390,7 @@ Ao criar um link ou trocar o destino, a API recusa com `422`:
   para o painel não travar. A Safe Browsing é gratuita só para uso não comercial; para uso comercial, o Google
   oferece a [Web Risk API](https://cloud.google.com/web-risk).
 
-Um destino pode virar perigoso depois de criado. Para pausar esses links, rode uma vez por dia:
+Um destino pode virar perigoso depois de criado. O worker pausa esses links uma vez por dia. Para verificar na hora:
 
 ```bash
 uv run scripts/check_links.py            # pausa e lista os links

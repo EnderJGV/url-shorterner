@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, aliased
 
-from app import mailer, models, schemas
+from app import mailer, models, schemas, webhooks
 from app.audit import audit
 from app.auth import API_KEY_PREFIX, CurrentUser, hash_token
 from app.database import get_db
@@ -303,3 +303,110 @@ def revoke_api_key(workspace_id: int, key_id: int, user: CurrentUser, db: Sessio
     key.revoked_at = datetime.now(timezone.utc)
     audit(db, workspace_id, user, "api_key.revoked", name=key.name)
     db.commit()
+
+
+# ---- Webhooks ----
+
+
+def _own_webhook(workspace_id: int, webhook_id: int, user: models.User, db: Session) -> models.Webhook:
+    require_owner(get_own_membership(workspace_id, user, db))
+    hook = db.scalar(
+        select(models.Webhook).where(models.Webhook.id == webhook_id, models.Webhook.workspace_id == workspace_id)
+    )
+    if hook is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webhook não encontrado")
+    return hook
+
+
+def _check_webhook_url(url: str) -> None:
+    if problem := webhooks.destination_problem(url):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=[{"loc": ["body", "url"], "type": "value_error", "msg": f"Value error, {problem}"}],
+        )
+
+
+@router.get("/{workspace_id}/webhooks", response_model=list[schemas.WebhookResponse])
+def list_webhooks(workspace_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    require_owner(get_own_membership(workspace_id, user, db))
+    return db.scalars(
+        select(models.Webhook).where(models.Webhook.workspace_id == workspace_id).order_by(models.Webhook.id)
+    ).all()
+
+
+@router.post("/{workspace_id}/webhooks", response_model=schemas.WebhookCreated, status_code=status.HTTP_201_CREATED)
+def create_webhook(
+    workspace_id: int, payload: schemas.WebhookCreate, user: CurrentUser, db: Session = Depends(get_db)
+):
+    """O segredo, usado para conferir a assinatura X-Signature, aparece só nesta resposta."""
+    require_owner(get_own_membership(workspace_id, user, db))
+    _check_webhook_url(str(payload.url))
+    hook = models.Webhook(
+        workspace_id=workspace_id,
+        url=str(payload.url),
+        secret="whsec_" + secrets.token_urlsafe(24),
+        events=sorted(set(payload.events)),
+    )
+    db.add(hook)
+    audit(db, workspace_id, user, "webhook.created", url=hook.url)
+    db.commit()
+    return schemas.WebhookCreated.model_validate(hook, from_attributes=True)
+
+
+@router.patch("/{workspace_id}/webhooks/{webhook_id}", response_model=schemas.WebhookResponse)
+def update_webhook(
+    workspace_id: int, webhook_id: int, payload: schemas.WebhookUpdate, user: CurrentUser, db: Session = Depends(get_db)
+):
+    """Reativar zera a contagem de falhas."""
+    hook = _own_webhook(workspace_id, webhook_id, user, db)
+    if payload.url is not None:
+        _check_webhook_url(str(payload.url))
+        hook.url = str(payload.url)
+    if payload.events is not None:
+        hook.events = sorted(set(payload.events))
+    if payload.active is not None:
+        hook.active = payload.active
+        if payload.active:
+            hook.failures = 0
+    db.commit()
+    return hook
+
+
+@router.delete("/{workspace_id}/webhooks/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_webhook(workspace_id: int, webhook_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    hook = _own_webhook(workspace_id, webhook_id, user, db)
+    audit(db, workspace_id, user, "webhook.deleted", url=hook.url)
+    db.delete(hook)
+    db.commit()
+
+
+@router.post("/{workspace_id}/webhooks/{webhook_id}/test", response_model=schemas.DeliveryResponse, status_code=status.HTTP_201_CREATED)
+def test_webhook(workspace_id: int, webhook_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    """Envia um evento "ping" na hora e devolve o resultado."""
+    hook = _own_webhook(workspace_id, webhook_id, user, db)
+    delivery = models.WebhookDelivery(
+        webhook_id=hook.id,
+        event="ping",
+        payload={"event": "ping", "created_at": datetime.now(timezone.utc).isoformat(), "data": {}},
+        attempts=webhooks.MAX_ATTEMPTS - 1,  # um teste não fica tentando de novo
+    )
+    db.add(delivery)
+    db.flush()
+    # O teste não conta para desativar o webhook
+    failures, active = hook.failures, hook.active
+    webhooks.deliver(db, delivery, hook)
+    hook.failures, hook.active = failures, active
+    db.commit()
+    return delivery
+
+
+@router.get("/{workspace_id}/webhooks/{webhook_id}/deliveries", response_model=list[schemas.DeliveryResponse])
+def list_deliveries(workspace_id: int, webhook_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    """As 20 entregas mais recentes."""
+    hook = _own_webhook(workspace_id, webhook_id, user, db)
+    return db.scalars(
+        select(models.WebhookDelivery)
+        .where(models.WebhookDelivery.webhook_id == hook.id)
+        .order_by(models.WebhookDelivery.id.desc())
+        .limit(20)
+    ).all()

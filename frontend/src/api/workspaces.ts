@@ -75,3 +75,36 @@ export const getApiKeys = (id: number, signal?: AbortSignal) => request<ApiKey[]
 export const createApiKey = (id: number, name: string, role: Role) =>
   send<ApiKey & { token: string }>(`/${id}/api-keys`, 'POST', { name, role })
 export const revokeApiKey = (id: number, keyId: number) => send<void>(`/${id}/api-keys/${keyId}`, 'DELETE')
+
+export const WEBHOOK_EVENTS = ['link.created', 'link.updated', 'link.deleted', 'click.created'] as const
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]
+
+export interface Webhook {
+  id: number
+  url: string
+  events: WebhookEvent[]
+  active: boolean
+  failures: number
+  created_at: string
+}
+
+export interface Delivery {
+  id: number
+  event: string
+  status: 'pending' | 'delivered' | 'failed'
+  attempts: number
+  last_status_code: number | null
+  last_error: string | null
+  created_at: string
+  next_attempt_at: string
+}
+
+export const getWebhooks = (id: number, signal?: AbortSignal) => request<Webhook[]>(`/api/workspaces/${id}/webhooks`, { signal })
+export const createWebhook = (id: number, url: string, events: WebhookEvent[]) =>
+  send<Webhook & { secret: string }>(`/${id}/webhooks`, 'POST', { url, events })
+export const updateWebhook = (id: number, hookId: number, changes: Partial<Pick<Webhook, 'url' | 'events' | 'active'>>) =>
+  send<Webhook>(`/${id}/webhooks/${hookId}`, 'PATCH', changes)
+export const deleteWebhook = (id: number, hookId: number) => send<void>(`/${id}/webhooks/${hookId}`, 'DELETE')
+export const testWebhook = (id: number, hookId: number) => send<Delivery>(`/${id}/webhooks/${hookId}/test`, 'POST')
+export const getDeliveries = (id: number, hookId: number, signal?: AbortSignal) =>
+  request<Delivery[]>(`/api/workspaces/${id}/webhooks/${hookId}/deliveries`, { signal })

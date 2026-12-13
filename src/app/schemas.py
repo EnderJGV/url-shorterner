@@ -303,3 +303,45 @@ class ApiKeyResponse(BaseModel):
 
 class ApiKeyCreated(ApiKeyResponse):
     token: str
+
+
+WebhookEvent = Literal["link.created", "link.updated", "link.deleted", "click.created"]
+
+
+class WebhookCreate(BaseModel):
+    url: OriginalUrl
+    events: list[WebhookEvent] = Field(min_length=1)
+
+
+class WebhookUpdate(BaseModel):
+    url: OriginalUrl | None = None
+    events: list[WebhookEvent] | None = Field(default=None, min_length=1)
+    active: bool | None = None
+
+
+class WebhookResponse(BaseModel):
+    id: int
+    url: str
+    events: list[str]
+    active: bool
+    failures: int
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class WebhookCreated(WebhookResponse):
+    secret: str
+
+
+class DeliveryResponse(BaseModel):
+    id: int
+    event: str
+    status: Literal["pending", "delivered", "failed"]
+    attempts: int
+    last_status_code: int | None
+    last_error: str | None
+    created_at: datetime
+    next_attempt_at: datetime
+
+    model_config = {"from_attributes": True}

@@ -10,6 +10,10 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.database import SessionLocal
 from app.geo import locate
+from app.webhooks import emit
+
+# O que um webhook de click.created recebe. Nunca o IP
+CLICK_FIELDS = ("user_agent", "country", "region", "city", "source", "utm_source", "utm_medium", "utm_campaign")
 
 
 def get_link_or_404(code: str, db: Session, workspace_id: int | None = None) -> models.Link:
@@ -70,7 +74,15 @@ def get_all_details(db: Session, workspace_id: int) -> list[schemas.LinkDetails]
 def register_click(link_id: int, ip: str | None, visit: dict[str, str | None], counted: bool = False):
     """Grava o acesso. counted: o total já foi somado por claim_click."""
     with SessionLocal() as db:
-        db.add(models.ClickLog(link_id=link_id, **visit, **locate(ip)._asdict()))
+        click = models.ClickLog(link_id=link_id, **visit, **locate(ip)._asdict())
+        db.add(click)
+        link = db.get(models.Link, link_id)
+        if link is not None:
+            emit(db, link.workspace_id, "click.created", {
+                "code": link.code,
+                "accessed_at": datetime.now(timezone.utc).isoformat(),
+                **{field: getattr(click, field) for field in CLICK_FIELDS},
+            })
         if not counted:
             db.execute(
                 update(models.Link).where(models.Link.id == link_id).values(click_count=models.Link.click_count + 1)

@@ -779,11 +779,43 @@ describe('Integrações', () => {
       team: (url, init) =>
         init?.method === 'POST'
           ? json(201, { id: 1, name: 'Planilha', prefix: 'us_ab12cd34', role: 'editor', created_by: 'Ana', created_at: '2026-12-01T00:00:00Z', last_used_at: null, token: 'us_ab12cd34_segredo' })
-          : json(200, url!.endsWith('/api-keys') ? [] : {}),
+          : json(200, /\/(api-keys|webhooks)$/.test(url!) ? [] : {}),
     })
     await user.type(await screen.findByLabelText('Nome da chave'), 'Planilha')
     await user.click(screen.getByRole('button', { name: 'Criar chave' }))
     expect(await screen.findByText('us_ab12cd34_segredo')).toBeInTheDocument()
     expect(screen.getByText(/não aparece de novo/)).toBeInTheDocument()
+  })
+})
+
+describe('Webhooks', () => {
+  it('adiciona um webhook com os eventos escolhidos e mostra o segredo', async () => {
+    const sent: unknown[] = []
+    const { user } = setup('#/integracoes', {
+      team: (url, init) => {
+        if (init?.method === 'POST' && url!.endsWith('/webhooks')) {
+          sent.push(JSON.parse(init.body as string))
+          return json(201, { id: 1, url: 'https://exemplo.com/hook', events: ['link.created'], active: true, failures: 0, created_at: '2026-12-01T00:00:00Z', secret: 'whsec_abc' })
+        }
+        return json(200, [])
+      },
+    })
+    await user.type(await screen.findByLabelText('Endereço que recebe'), 'https://exemplo.com/hook')
+    await user.click(screen.getByLabelText('Cada acesso'))
+    await user.click(screen.getByRole('button', { name: 'Adicionar webhook' }))
+    expect(await screen.findByText('whsec_abc')).toBeInTheDocument()
+    expect(sent).toEqual([{ url: 'https://exemplo.com/hook', events: ['link.created'] }])
+  })
+
+  it('mostra o motivo quando o endereço é recusado', async () => {
+    const { user } = setup('#/integracoes', {
+      team: (_url, init) =>
+        init?.method === 'POST'
+          ? json(422, { detail: [{ loc: ['body', 'url'], type: 'value_error', msg: 'Value error, O endereço precisa ser público: a rede interna não é permitida.' }] })
+          : json(200, []),
+    })
+    await user.type(await screen.findByLabelText('Endereço que recebe'), 'http://localhost/x')
+    await user.click(screen.getByRole('button', { name: 'Adicionar webhook' }))
+    expect(await screen.findByText(/a rede interna não é permitida/)).toBeInTheDocument()
   })
 })

@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # Opcional: chave da Google Safe Browsing, para recusar endereços de malware e golpes
     safe_browsing_api_key: str = ""
 
+    # Só para desenvolvimento: deixa webhooks apontarem para a rede local (localhost, 192.168...)
+    allow_private_webhooks: bool = False
+
     # false desliga o limite de tentativas e de requisições (não use em produção)
     rate_limit_enabled: bool = True
 

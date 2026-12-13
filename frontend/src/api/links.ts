@@ -61,13 +61,17 @@ function toApiError(status: number, body: unknown): ApiError {
   }
   if (status === 422 && Array.isArray(detail)) {
     const fields: Partial<Record<LinkField, string>> = {}
+    let own: string | undefined
     for (const { loc, type, msg } of detail as { loc: string[]; type: string; msg: string }[]) {
-      const field = loc[1] as LinkField
-      if (!(field in FIELD_MESSAGES)) continue
       // Só as mensagens próprias da API (value_error) vêm em português
-      fields[field] = type === 'value_error' ? msg.replace(/^Value error, /, '') : FIELD_MESSAGES[field]
+      const text = type === 'value_error' ? msg.replace(/^Value error, /, '') : undefined
+      own ??= text
+      const field = loc[1] as LinkField
+      if (field in FIELD_MESSAGES) fields[field] = text ?? FIELD_MESSAGES[field]
     }
-    return new ApiError('Confira os dados e tente de novo.', status, fields)
+    // Fora do formulário de links, a mensagem da API vale para a tela toda
+    const message = Object.keys(fields).length === 0 && own ? own : 'Confira os dados e tente de novo.'
+    return new ApiError(message, status, fields)
   }
   if (typeof detail === 'string') return new ApiError(detail, status)
   return new ApiError(OFFLINE, status)

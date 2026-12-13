@@ -7,6 +7,7 @@ O `docker-compose.prod.yml` sobe tudo em um servidor:
 | `web` | [Caddy](https://caddyserver.com/) com a interface já compilada. Emite e renova o certificado HTTPS e encaminha a API e os links curtos |
 | `api` | A API, que aplica as migrações ao iniciar |
 | `db` | PostgreSQL 16, acessível só pela rede interna |
+| `worker` | Entrega os webhooks, apaga dados vencidos e pausa links com destino perigoso |
 | `backup` | Uma cópia do banco por dia em `backups/`, apagando as antigas |
 
 Interface, API e links curtos ficam no mesmo domínio, então não é preciso configurar `CORS_ORIGINS`.
@@ -76,11 +77,7 @@ Para recusar links de malware e golpes, defina `SAFE_BROWSING_API_KEY` no `.env`
 docker compose -f docker-compose.prod.yml exec api sh -c 'echo golpe.com >> data/blocklist.txt'
 ```
 
-Para pausar todo dia os links cujo destino virou perigoso, adicione ao `crontab -e` do servidor:
-
-```cron
-0 4 * * * cd /caminho/do/url-shorterner && docker compose -f docker-compose.prod.yml exec -T api python scripts/check_links.py
-```
+O serviço `worker` verifica uma vez por dia os links ativos e pausa os que passaram a ser perigosos.
 
 ## Atualizar
 

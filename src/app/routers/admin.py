@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas, stats, utils
 from app.audit import audit
+from app.webhooks import emit, link_payload
 from app.auth import ApiUser, EditableWorkspaceId, WorkspaceId
 from app.database import get_db
 from app.export import clicks_csv
@@ -81,6 +82,7 @@ def create_link(
     )
     db.add(link)
     audit(db, workspace_id, user, "link.created", link.code, original_url=link.original_url)
+    emit(db, workspace_id, "link.created", link_payload(link))
     try:
         db.commit()
     except IntegrityError:
@@ -127,6 +129,8 @@ def update_link(
         audit(db, workspace_id, user, "link.resumed" if link.is_active else "link.paused", link.code)
     elif changed:
         audit(db, workspace_id, user, "link.updated", link.code, **changed)
+    if changed:
+        emit(db, workspace_id, "link.updated", {**link_payload(link), "changed": sorted(changed)})
     db.commit()
     return to_details(link)
 
@@ -136,6 +140,7 @@ def delete_link(code: str, workspace_id: EditableWorkspaceId, user: ApiUser, db:
     """Exclui o link e todos os acessos dele. Não dá para desfazer."""
     link = get_link_or_404(code, db, workspace_id)
     audit(db, workspace_id, user, "link.deleted", link.code, original_url=link.original_url)
+    emit(db, workspace_id, "link.deleted", link_payload(link))
     db.delete(link)
     db.commit()
 

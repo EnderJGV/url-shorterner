@@ -45,6 +45,10 @@ export function describe({ action, link_code, data }: AuditItem): string {
       return `criou a chave de API "${data.name}"`
     case 'api_key.revoked':
       return `revogou a chave de API "${data.name}"`
+    case 'webhook.created':
+      return `adicionou o webhook ${data.url}`
+    case 'webhook.deleted':
+      return `excluiu o webhook ${data.url}`
     case 'workspace.renamed':
       return `renomeou o espaço para "${data.name}"`
     default:
