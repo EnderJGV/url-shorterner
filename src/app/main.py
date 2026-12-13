@@ -14,7 +14,7 @@ from app.config import BASE_DIR, settings
 from app.database import get_db
 from app.geo import get_reader
 from app.ratelimit import client_ip, hit
-from app.routers import admin, auth
+from app.routers import admin, auth, workspaces
 from app.services import claim_click, get_link_or_404, link_status, register_click
 from app.traffic import add_campaign, describe_visit
 
@@ -38,12 +38,13 @@ if settings.cors_origin_list:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "X-Workspace-Id"],
         allow_credentials=True,
     )
 
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(workspaces.router)
 
 
 @app.get("/api/health", tags=["Saúde"])

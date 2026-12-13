@@ -6,7 +6,7 @@ from typing import Annotated
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import Depends, HTTPException, Request, Response, status
+from fastapi import Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -110,14 +110,29 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-def get_workspace_id(user: CurrentUser, db: Session = Depends(get_db)) -> int:
-    # Por enquanto cada conta tem um único espaço
-    return db.scalars(
-        select(Membership.workspace_id)
-        .where(Membership.user_id == user.id)
-        .order_by(Membership.workspace_id)
-        .limit(1)
-    ).one()
+def get_membership(
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+    workspace_header: Annotated[int | None, Header(alias="X-Workspace-Id", include_in_schema=False)] = None,
+    workspace: Annotated[int | None, Query(description="Espaço, para links baixados pelo navegador")] = None,
+) -> Membership:
+    """O espaço escolhido no cabeçalho X-Workspace-Id (ou em ?workspace=). Sem ele, o primeiro da conta."""
+    chosen = workspace_header if workspace_header is not None else workspace
+    query = select(Membership).where(Membership.user_id == user.id)
+    if chosen is not None:
+        query = query.where(Membership.workspace_id == chosen)
+    membership = db.scalar(query.order_by(Membership.workspace_id).limit(1))
+    if membership is None:
+        # Também quando o espaço existe mas é de outra pessoa: não revela que ele existe
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Você não participa deste espaço.")
+    return membership
+
+
+CurrentMembership = Annotated[Membership, Depends(get_membership)]
+
+
+def get_workspace_id(membership: CurrentMembership) -> int:
+    return membership.workspace_id
 
 
 WorkspaceId = Annotated[int, Depends(get_workspace_id)]

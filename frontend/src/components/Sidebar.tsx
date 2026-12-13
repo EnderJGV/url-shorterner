@@ -3,6 +3,7 @@ import type { User } from '../api/auth'
 import { useLogout } from '../hooks/useAuth'
 import { routes, type Route } from '../hooks/useHashRoute'
 import { useTheme } from '../hooks/useTheme'
+import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 const ITEMS = [
   { href: routes.dashboard, label: 'Dashboard', icon: LayoutDashboard, pages: ['dashboard'] },
@@ -29,7 +30,9 @@ export function Sidebar({ page, user }: { page: Route['page']; user: User }) {
         </span>
       </a>
 
-      <a href={routes.newLink} className="btn-primary mt-7 h-10 rounded-lg text-sm max-md:hidden">
+      <WorkspaceSwitcher />
+
+      <a href={routes.newLink} className="btn-primary mt-4 h-10 rounded-lg text-sm max-md:hidden">
         <Plus size={18} aria-hidden />
         Novo link
       </a>

@@ -40,6 +40,8 @@
   malware ou golpe pelo Google Safe Browsing são recusados. Veja [Destinos bloqueados](#destinos-bloqueados).
 - **Contas:** cada pessoa entra com e-mail e senha e vê só os próprios links. O e-mail é confirmado por um link, e
   quem esquece a senha recebe um link para criar outra.
+- **Espaços:** separe links por projeto, cliente ou equipe. Cada espaço tem os próprios links e acessos, e a troca
+  fica no menu lateral.
 - **Dashboard:** acessos por dia, horários de pico, links mais acessados, região com a bandeira de cada país, origem,
   campanha e aparelhos, com comparação ao período anterior.
 - **Período flexível:** atalhos de 7, 30 e 90 dias ou datas escolhidas, no dashboard, nos dados de cada link e na
@@ -207,7 +209,8 @@ Antes de migrar um banco com dados importantes, faça uma cópia com `pg_dump`.
 
 ## API
 
-As rotas em `/api/links` e `/api/stats` exigem login. Para usar o `curl`, entre uma vez e guarde o cookie:
+As rotas em `/api/links` e `/api/stats` exigem login e valem para um espaço: o informado no cabeçalho
+`X-Workspace-Id` (ou em `?workspace=`) ou, sem ele, o primeiro da conta. Para usar o `curl`, entre uma vez e guarde o cookie:
 
 ```bash
 curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-Type: application/json"   -d '{"email": "voce@exemplo.com", "password": "sua-senha"}'
@@ -223,6 +226,10 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `POST` | `/api/auth/reset-password` | Troca a senha com o link do e-mail, sai dos outros aparelhos e já entra |
 | `POST` | `/api/auth/verify-email` | Confirma o e-mail com o link enviado no cadastro |
 | `POST` | `/api/auth/resend-verification` | Envia de novo o link de confirmação |
+| `GET` | `/api/workspaces` | Lista os seus espaços, com o seu papel em cada um |
+| `POST` | `/api/workspaces` | Cria um espaço |
+| `PATCH` | `/api/workspaces/{id}` | Renomeia o espaço (só quem é dono) |
+| `DELETE` | `/api/workspaces/{id}` | Exclui o espaço, com os links e acessos (só quem é dono) |
 | `POST` | `/api/links` | Cria um link curto |
 | `GET` | `/api/links` | Lista os seus links, do mais novo para o mais antigo |
 | `GET` | `/api/links/{code}` | Mostra o status e os cliques, sem contar como acesso |

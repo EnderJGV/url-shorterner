@@ -70,7 +70,7 @@ const notFound = () => json(404, { detail: 'Link não encontrado' })
 
 type Handler = () => Response | Promise<Response>
 
-function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post' | 'patch' | 'delete' | 'me' | 'login' | 'register' | 'logout' | 'forgot-password' | 'reset-password' | 'verify-email' | 'resend-verification', Handler>> = {}) {
+function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post' | 'patch' | 'delete' | 'me' | 'login' | 'register' | 'logout' | 'forgot-password' | 'reset-password' | 'verify-email' | 'resend-verification' | 'workspaces', Handler>> = {}) {
   window.location.hash = hash
   const api = {
     overview: () => json(200, overview),
@@ -88,11 +88,13 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
     'reset-password': () => json(200, ana),
     'verify-email': () => json(200, ana),
     'resend-verification': () => new Response(null, { status: 204 }),
+    workspaces: () => json(200, [{ id: 1, name: 'Ana', role: 'owner', members: 1, links: 2 }]),
     ...handlers,
   }
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const auth = /^\/api\/auth\/(me|login|register|logout|forgot-password|reset-password|verify-email|resend-verification)$/.exec(url)?.[1] as 'me' | undefined
     if (auth) return api[auth]()
+    if (url === '/api/workspaces') return api.workspaces()
     if (init?.method === 'POST') return api.post()
     if (init?.method === 'PATCH') return api.patch()
     if (init?.method === 'DELETE') return api.delete()
@@ -656,5 +658,33 @@ describe('Senha e confirmação do e-mail', () => {
     setup('#/')
     expect(await screen.findByRole('complementary')).toBeInTheDocument()
     expect(screen.queryByText(/Confirme seu e-mail/)).not.toBeInTheDocument()
+  })
+})
+
+describe('Espaços', () => {
+  const spaces = [
+    { id: 1, name: 'Ana', role: 'owner', members: 1, links: 2 },
+    { id: 7, name: 'Loja', role: 'owner', members: 3, links: 5 },
+  ]
+
+  it('troca de espaço e envia o escolhido em todas as chamadas', async () => {
+    localStorage.clear()
+    const { user, fetchMock } = setup('#/links', { workspaces: () => json(200, spaces) })
+    await user.click(await screen.findByRole('button', { name: /Espaço\s*Ana/ }))
+    await user.click(screen.getByRole('menuitemradio', { name: /Loja/ }))
+
+    expect(await screen.findByRole('button', { name: /Espaço\s*Loja/ })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/')
+    expect(localStorage.getItem('workspace')).toBe('7')
+    const last = fetchMock.mock.calls.at(-1)!
+    expect((last[1]?.headers as Record<string, string>)['X-Workspace-Id']).toBe('7')
+    localStorage.clear()
+  })
+
+  it('volta ao primeiro espaço se o guardado não existe mais', async () => {
+    localStorage.setItem('workspace', '99')
+    setup('#/', { workspaces: () => json(200, spaces) })
+    expect(await screen.findByRole('button', { name: /Espaço\s*Ana/ })).toBeInTheDocument()
+    await vi.waitFor(() => expect(localStorage.getItem('workspace')).toBeNull())
   })
 })

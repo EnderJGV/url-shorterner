@@ -1,4 +1,5 @@
 import { API_URL } from '../config'
+import { getWorkspaceId } from '../workspace'
 
 export interface Link {
   code: string
@@ -75,7 +76,9 @@ function toApiError(status: number, body: unknown): ApiError {
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${API_URL}${path}`, { credentials: 'include', ...init })
+    const workspace = getWorkspaceId()
+    const headers = workspace ? { ...(init?.headers as Record<string, string>), 'X-Workspace-Id': workspace } : init?.headers
+    response = await fetch(`${API_URL}${path}`, { credentials: 'include', ...init, headers })
   } catch (cause) {
     if (init?.signal?.aborted) throw cause
     throw new ApiError(OFFLINE, 0)
@@ -153,5 +156,8 @@ export const getOverview = (period: StatsPeriod, signal?: AbortSignal) =>
 export function clicksCsvUrl(period: StatsPeriod, code?: string) {
   const query = statsQuery(period)
   if (code) query.set('code', code)
+  // Baixado pelo navegador, sem o cabeçalho do espaço
+  const workspace = getWorkspaceId()
+  if (workspace) query.set('workspace', workspace)
   return `${API_URL}/api/clicks.csv?${query}`
 }

@@ -200,3 +200,22 @@ class Overview(Stats):
     links_total: int
     links_active: int
     top_links: list[TopLink]
+
+
+WorkspaceName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class WorkspaceCreate(BaseModel):
+    name: WorkspaceName
+
+
+class WorkspaceUpdate(BaseModel):
+    name: WorkspaceName
+
+
+class WorkspaceResponse(BaseModel):
+    id: int
+    name: str
+    role: Literal["owner", "editor", "viewer"]
+    members: int
+    links: int

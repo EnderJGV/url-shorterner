@@ -11,6 +11,7 @@ import { DashboardPage } from './pages/DashboardPage'
 import { EmailLinkPage } from './pages/EmailLinkPage'
 import { LinkPage } from './pages/LinkPage'
 import { LinksPage } from './pages/LinksPage'
+import { useWorkspaceId } from './workspace'
 
 export function App() {
   const user = useUser()
@@ -29,6 +30,8 @@ export function App() {
 function Admin({ user }: { user: User }) {
   const route = useHashRoute()
   const code = route.page === 'link' ? route.code : null
+  // Trocar de espaço monta as páginas de novo, com os dados do novo espaço
+  const workspace = useWorkspaceId()
 
   // Trocar o hash não muda a rolagem: a nova tela abriria no meio
   useEffect(() => {
@@ -39,7 +42,7 @@ function Admin({ user }: { user: User }) {
   return (
     <div className="md:flex">
       <Sidebar page={route.page} user={user} />
-      <main className="min-w-0 flex-1 px-4 pt-6 pb-16 sm:px-8 sm:pt-8">
+      <main key={workspace ?? ''} className="min-w-0 flex-1 px-4 pt-6 pb-16 sm:px-8 sm:pt-8">
         <div className="mx-auto max-w-[100rem]">
           {!user.email_verified && <VerifyEmailBanner email={user.email} />}
           {route.page === 'dashboard' && <DashboardPage name={user.name} />}
