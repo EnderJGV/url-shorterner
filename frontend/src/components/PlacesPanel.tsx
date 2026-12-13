@@ -5,6 +5,7 @@ import { placeItems, type PlaceLevel } from '../labels'
 import { Panel } from './Panel'
 import { RankedBars } from './RankedBars'
 import { Segmented } from './Segmented'
+import { WorldMap } from './WorldMap'
 
 const LEVELS: { value: PlaceLevel; label: string }[] = [
   { value: 'regions', label: 'Estados' },
@@ -23,7 +24,12 @@ export function PlacesPanel({ stats }: { stats: Stats }) {
       action={located && <Segmented label="Agrupar por" options={LEVELS} value={level} onChange={setLevel} />}
     >
       {located ? (
-        <RankedBars items={placeItems(stats, level)} total={stats.period_total} />
+        <>
+          <div className="mb-5">
+            <WorldMap countries={stats.countries} />
+          </div>
+          <RankedBars items={placeItems(stats, level)} total={stats.period_total} />
+        </>
       ) : (
         <p className="text-muted text-sm">
           Nenhum acesso deste período tem região. Isso acontece com acessos antigos, feitos no próprio computador ou na

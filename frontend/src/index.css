@@ -18,6 +18,18 @@
   --on-accent: #ffffff;
   --accent-soft: #e4eafd;
   --chart: #2450e6;
+  /* Séries comparadas e mapa: validados com o validate_palette do skill de dataviz (superfície #ffffff) */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --map-1: #cde2fb;
+  --map-2: #86b6ef;
+  --map-3: #3987e5;
+  --map-4: #1c5cab;
+  --map-5: #0d366b;
+  --map-empty: #e6e9f0;
   --success: #0b6b40;
   --success-soft: #d9f3e4;
   --warning: #7d4a00;
@@ -47,6 +59,19 @@
   --on-accent: #0a1433;
   --accent-soft: #1b2852;
   --chart: #6787f7;
+  /* Mesmos matizes, nos tons escolhidos para a superfície escura (#111a2e) */
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  /* No escuro, pouco acesso fica perto da superfície e muito acesso fica claro */
+  --map-1: #104281;
+  --map-2: #1c5cab;
+  --map-3: #2a78d6;
+  --map-4: #5598e7;
+  --map-5: #9ec5f4;
+  --map-empty: #1d2840;
   --success: #63d69d;
   --success-soft: #113527;
   --warning: #f3bd56;

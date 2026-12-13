@@ -49,11 +49,16 @@
 - **Equipes:** convide pessoas por e-mail para um espaço, como dono, editor (cria e edita links) ou leitor (só vê).
 - **Dashboard:** acessos por dia, horários de pico, links mais acessados, região com a bandeira de cada país, origem,
   campanha e aparelhos, com comparação ao período anterior.
+- **Mais métricas:** visitantes únicos por dia (sem guardar o IP), navegadores, sistemas, mapa-múndi dos acessos e
+  comparação de até 5 links no mesmo gráfico.
+- **Alertas e relatório:** aviso por e-mail ou webhook quando um link passa de N acessos ou está perto de expirar, e
+  resumo semanal por e-mail toda segunda de manhã.
 - **Período flexível:** atalhos de 7, 30 e 90 dias ou datas escolhidas, no dashboard, nos dados de cada link e na
   exportação.
 - **Links de campanha:** monte variações com UTM para saber se o acesso veio do Instagram, do WhatsApp ou do e-mail.
 - **Exportação:** baixe os acessos em CSV, pronto para abrir no Excel.
-- **Privacidade:** a região é descoberta no próprio servidor, e o IP de quem acessa nunca é gravado.
+- **Privacidade:** a região é descoberta no próprio servidor, e o IP de quem acessa nunca é gravado. Os visitantes únicos
+  vêm de um hash com um sal diário, apagado depois de 2 dias.
 - **Proteção contra abuso:** limite de tentativas de login e de cadastro, de requisições ao painel e de acessos por IP.
 - **Gestão de links:** criar, editar, pausar, excluir, copiar e gerar QR code, com abas por status, busca e ordenação.
   Clicar em um link abre todos os dados dele.
@@ -283,6 +288,12 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `GET` | `/api/links/{code}/stats` | Acessos de um link por dia, aparelho, região, origem e campanha |
 | `GET` | `/api/stats` | Acessos de todos os seus links somados, com os mais acessados |
 | `GET` | `/api/audit` | Atividade do espaço, da mais recente para a mais antiga. Com `code`, só a de um link; continue com `before` |
+| `GET` | `/api/stats/compare` | Acessos por dia de 2 a 5 links (`codes=a,b,c`), no mesmo período |
+| `GET` | `/api/links/{code}/alerts` | Alertas do link |
+| `POST` | `/api/links/{code}/alerts` | Cria um alerta: `clicks_over` (N acessos) ou `expiring_soon` (N horas antes), por `email` ou `webhook` |
+| `DELETE` | `/api/alerts/{id}` | Exclui um alerta |
+| `PUT` | `/api/workspaces/{id}/preferences` | Liga ou desliga o seu relatório semanal deste espaço |
+| `PATCH` | `/api/auth/me` | Atualiza o fuso da conta, usado no horário do relatório |
 | `GET` | `/api/clicks.csv` | Baixa os acessos do período. Com `code`, só os de um link |
 | `GET` | `/api/health` | Mostra se a API e o banco estão funcionando. Não exige login |
 | `GET` | `/{code}` | Redireciona para a URL original |
@@ -314,6 +325,7 @@ Cada evento escolhido (`link.created`, `link.updated`, `link.deleted` ou `click.
 - **Rede interna:** endereços como `localhost`, `10.x` e `192.168.x` são recusados. Para testar no seu computador, use
   `ALLOW_PRIVATE_WEBHOOKS=true`.
 - **Privacidade:** `click.created` traz o aparelho, a região, a origem e as UTMs, nunca o IP.
+- **Alertas:** o evento `alert.fired` chega quando um alerta com canal `webhook` dispara.
 
 ### Criar um link
 

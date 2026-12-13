@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { User } from './api/auth'
+import { updateAccount, type User } from './api/auth'
 import { Sidebar } from './components/Sidebar'
 import { QueryView } from './components/QueryView'
 import { Toaster } from './components/Toaster'
@@ -15,6 +15,7 @@ import { LinksPage } from './pages/LinksPage'
 import { TeamPage } from './pages/TeamPage'
 import { ActivityPage } from './pages/ActivityPage'
 import { IntegrationsPage } from './pages/IntegrationsPage'
+import { ComparePage } from './pages/ComparePage'
 import { useWorkspaceId } from './workspace'
 
 export function App() {
@@ -36,6 +37,12 @@ function Admin({ user }: { user: User }) {
   const code = route.page === 'link' ? route.code : null
   // Trocar de espaço monta as páginas de novo, com os dados do novo espaço
   const workspace = useWorkspaceId()
+
+  // O relatório semanal chega às 8h no fuso do navegador
+  useEffect(() => {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (timezone && user.timezone && timezone !== user.timezone) void updateAccount({ timezone }).catch(() => undefined)
+  }, [user.timezone])
 
   // Entrou depois de abrir um convite: volta para ele
   useEffect(() => {
@@ -61,6 +68,7 @@ function Admin({ user }: { user: User }) {
           {route.page === 'team' && <TeamPage user={user} />}
           {route.page === 'activity' && <ActivityPage />}
           {route.page === 'integrations' && <IntegrationsPage />}
+          {route.page === 'compare' && <ComparePage codes={route.codes} />}
         </div>
       </main>
       <Toaster />

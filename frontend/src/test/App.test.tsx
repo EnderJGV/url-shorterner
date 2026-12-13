@@ -107,8 +107,13 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
     const auth = /^\/api\/auth\/(me|login|register|logout|forgot-password|reset-password|verify-email|resend-verification)$/.exec(url)?.[1] as 'me' | undefined
     if (auth) return api[auth]()
     if (url === '/api/workspaces') return api.workspaces()
-    if (url === '/api/tags' || url.endsWith('/domains')) return json(200, [])
+    if (url === '/api/tags' || url.endsWith('/domains') || url.endsWith('/alerts')) return json(200, [])
     if (url.startsWith('/api/audit')) return json(200, { items: [], next_before: null })
+    if (url.startsWith('/api/stats/compare'))
+      return json(200, [
+        { code: 'promo', total: 3, by_day: [{ date: '2026-12-10', clicks: 1 }, { date: '2026-12-11', clicks: 2 }] },
+        { code: 'antigo', total: 1, by_day: [{ date: '2026-12-10', clicks: 0 }, { date: '2026-12-11', clicks: 1 }] },
+      ])
     if (url.startsWith('/api/workspaces/') || url.startsWith('/api/invites/')) return api.team(url, init)
     if (init?.method === 'POST') return api.post()
     if (init?.method === 'PATCH') return api.patch()
@@ -881,5 +886,31 @@ describe('Gestão de links', () => {
     await user.click(await screen.findByRole('button', { name: 'Restaurar antigo' }))
     expect(await screen.findByText('/antigo foi restaurado')).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/links/antigo/restore')).toBe(true)
+  })
+})
+
+describe('Analytics', () => {
+  it('entende o endereço da comparação', () => {
+    expect(parseRoute('#/comparar/promo,antigo')).toEqual({ page: 'compare', codes: ['promo', 'antigo'] })
+    expect(parseRoute('#/comparar')).toEqual({ page: 'compare', codes: [] })
+  })
+
+  it('compara dois links com legenda e tabela', async () => {
+    setup('#/comparar/promo,antigo')
+    expect(await screen.findByRole('img', { name: /Acessos por dia de cada link/ })).toBeInTheDocument()
+    const legend = within(screen.getByRole('list', { name: 'Legenda' }))
+    expect(legend.getByText('/promo')).toBeInTheDocument()
+    expect(legend.getByText('3')).toBeInTheDocument()
+    expect(screen.getByRole('table')).toBeInTheDocument()
+  })
+
+  it('cria um alerta de acessos na página do link', async () => {
+    const { user, fetchMock } = setup('#/links/promo')
+    await user.click(await screen.findByRole('button', { name: 'Criar alerta' }))
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/links/promo/alerts' && init?.method === 'POST')).toBe(true),
+    )
+    const [, init] = fetchMock.mock.calls.find(([url, init]) => url === '/api/links/promo/alerts' && init?.method === 'POST')!
+    expect(JSON.parse(init!.body as string)).toEqual({ kind: 'clicks_over', threshold: 100, channel: 'email' })
   })
 })

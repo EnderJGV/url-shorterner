@@ -1,4 +1,4 @@
-import { History, LayoutDashboard, Link2, LogOut, Moon, Plug, Plus, Sun, Users } from 'lucide-react'
+import { ChartLine, History, LayoutDashboard, Link2, LogOut, Moon, Plug, Plus, Sun, Users } from 'lucide-react'
 import type { User } from '../api/auth'
 import { useLogout } from '../hooks/useAuth'
 import { routes, type Route } from '../hooks/useHashRoute'
@@ -8,6 +8,7 @@ import { useCanEdit, WorkspaceSwitcher } from './WorkspaceSwitcher'
 const ITEMS = [
   { href: routes.dashboard, label: 'Dashboard', icon: LayoutDashboard, pages: ['dashboard'] },
   { href: routes.links, label: 'Links', icon: Link2, pages: ['links', 'link'] },
+  { href: routes.compare([]), label: 'Comparar', icon: ChartLine, pages: ['compare'] },
   { href: routes.team, label: 'Equipe', icon: Users, pages: ['team'] },
   { href: routes.activity, label: 'Atividade', icon: History, pages: ['activity'] },
   { href: routes.integrations, label: 'Integrações', icon: Plug, pages: ['integrations'] },

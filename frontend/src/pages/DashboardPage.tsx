@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { CalendarClock, Link2, MousePointerClick, Sigma, Trophy } from 'lucide-react'
+import { CalendarClock, Link2, MousePointerClick, Trophy, Users } from 'lucide-react'
 import { useState } from 'react'
 import { getOverview, type StatsPeriod } from '../api/links'
 import { ExportButton } from '../components/ExportButton'
@@ -9,6 +9,7 @@ import { QueryView, StatsSkeleton } from '../components/QueryView'
 import { PeriodPicker } from '../components/PeriodPicker'
 import { StatsCharts } from '../components/StatsCharts'
 import { Tiles } from '../components/Tiles'
+import { WeeklyReportToggle } from '../components/WeeklyReportToggle'
 import { formatShortDateTime, formatNumber } from '../format'
 import { routes } from '../hooks/useHashRoute'
 
@@ -30,6 +31,7 @@ export function DashboardPage({ name }: { name: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <PeriodPicker value={period} onChange={setPeriod} />
           <ExportButton period={period} />
+          <WeeklyReportToggle />
         </div>
       </div>
 
@@ -44,7 +46,12 @@ export function DashboardPage({ name }: { name: string }) {
                   icon: MousePointerClick,
                   compare: { current: data.period_total, previous: data.previous_total, days: data.by_day.length },
                 },
-                { label: 'Acessos no total', value: formatNumber(data.total), icon: Sigma },
+                {
+                  label: 'Visitantes únicos',
+                  value: formatNumber(data.unique_visitors ?? 0),
+                  icon: Users,
+                  note: `Pessoas diferentes por dia, somadas. Acessos no total: ${formatNumber(data.total)}`,
+                },
                 {
                   label: 'Links ativos',
                   value: `${formatNumber(data.links_active)} de ${formatNumber(data.links_total)}`,

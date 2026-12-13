@@ -1,7 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
-import { Pause, Play, RotateCcw, Tag, Trash2, X } from 'lucide-react'
+import { ChartLine, Pause, Play, RotateCcw, Tag, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { batchLinks, type BatchActionName } from '../api/links'
+import { routes } from '../hooks/useHashRoute'
 import { useRefreshLinks } from '../hooks/useRefreshLinks'
 import { toast } from './Toaster'
 
@@ -65,6 +66,9 @@ export function BatchBar({ codes, trash, onDone }: { codes: string[]; trash: boo
           {button('Pausar', Pause, () => run.mutate({ action: 'pause' }))}
           {button('Reativar', Play, () => run.mutate({ action: 'resume' }))}
           {button('Adicionar tag', Tag, () => setTagging(true))}
+          {codes.length >= 2 && codes.length <= 5 && button('Comparar', ChartLine, () => {
+            window.location.hash = routes.compare(codes)
+          })}
           {button('Excluir', Trash2, () => run.mutate({ action: 'delete' }), true)}
         </>
       )}
