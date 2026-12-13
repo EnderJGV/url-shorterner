@@ -48,6 +48,8 @@
 - **Destino editável:** troque a URL original sem mudar o link curto nem o QR code já impresso.
 - **Interface web:** painel com menu lateral, tema claro e escuro, pronta para celular.
 - **Documentação interativa:** Swagger UI e ReDoc gerados a partir do código.
+- **Pronto para publicar:** imagens Docker, HTTPS automático com Caddy e cópia diária do banco. Veja
+  [Publicar](#publicar).
 
 ## Tecnologias
 
@@ -125,6 +127,15 @@ Abra a interface e crie sua conta. **A primeira conta recebe os links criados an
 
 Para parar o banco sem perder os dados, use `docker compose down`.
 
+### Publicar
+
+Para colocar no ar numa VPS, com HTTPS e cópias diárias do banco, siga o [guia de deploy](docs/deploy.md). Em resumo:
+
+```bash
+cp .env.example .env   # troque DB_PASSWORD e defina SITE_ADDRESS com o seu domínio
+docker compose -f docker-compose.prod.yml up -d --build --wait
+```
+
 ### Variáveis de ambiente
 
 | Variável | Descrição | Padrão |
@@ -198,6 +209,7 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `GET` | `/api/links/{code}/stats` | Acessos de um link por dia, aparelho, região, origem e campanha |
 | `GET` | `/api/stats` | Acessos de todos os seus links somados, com os mais acessados |
 | `GET` | `/api/clicks.csv` | Baixa os acessos do período. Com `code`, só os de um link |
+| `GET` | `/api/health` | Mostra se a API e o banco estão funcionando. Não exige login |
 | `GET` | `/{code}` | Redireciona para a URL original |
 
 ### Criar um link
@@ -376,7 +388,8 @@ erDiagram
 
 ```text
 .
-├── .github/workflows/    # Testes automáticos no GitHub
+├── .github/workflows/    # Testes automáticos e publicação das imagens no GitHub
+├── docs/deploy.md        # Como publicar numa VPS
 ├── frontend/             # Interface web (React)
 │   └── src/
 │       ├── api/          # Chamadas à API
@@ -401,7 +414,10 @@ erDiagram
 │   ├── traffic.py        # Origem dos acessos e UTM
 │   └── utils.py          # Geração de códigos
 ├── tests/                # Testes da API
-├── docker-compose.yml    # Banco PostgreSQL
+├── Caddyfile             # HTTPS e rotas do site em produção
+├── Dockerfile            # Imagens da API e do site
+├── docker-compose.yml    # Banco PostgreSQL para desenvolvimento
+├── docker-compose.prod.yml # Site, API, banco e cópias em produção
 └── pyproject.toml        # Dependências
 ```
 
@@ -428,7 +444,7 @@ erDiagram
 - [x] Período personalizado nos gráficos
 - [ ] Limite de tentativas de login e de requisições
 - [ ] Cache de redirecionamentos
-- [ ] Imagem Docker da API e deploy
+- [x] Imagem Docker da API e deploy
 
 ## Solução de problemas
 

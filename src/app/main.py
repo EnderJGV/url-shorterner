@@ -2,9 +2,11 @@ from contextlib import asynccontextmanager
 
 from alembic import command
 from alembic.config import Config
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import BASE_DIR, settings
@@ -38,6 +40,19 @@ if settings.cors_origin_list:
 
 app.include_router(auth.router)
 app.include_router(admin.router)
+
+
+@app.get("/api/health", tags=["Saúde"])
+def health(response: Response, db: Session = Depends(get_db)):
+    """Usada pelo Docker e por monitores. Responde 503 se o banco não responder."""
+    try:
+        db.execute(text("SELECT 1"))
+        database = True
+    except SQLAlchemyError:
+        database = False
+    if not database:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return {"status": "ok" if database else "error", "database": database, "geoip": get_reader() is not None}
 
 
 @app.get("/{code}", tags=["Links curtos"])
