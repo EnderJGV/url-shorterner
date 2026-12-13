@@ -1,5 +1,6 @@
 import { Lock } from 'lucide-react'
 import { ApiKeysPanel } from '../components/ApiKeysPanel'
+import { DomainsPanel } from '../components/DomainsPanel'
 import { EmptyState } from '../components/EmptyState'
 import { WebhooksPanel } from '../components/WebhooksPanel'
 import { useCurrentWorkspace } from '../components/WorkspaceSwitcher'
@@ -17,6 +18,7 @@ export function IntegrationsPage() {
         <div className="space-y-6">
           <ApiKeysPanel workspace={workspace} />
           <WebhooksPanel workspace={workspace} />
+          <DomainsPanel workspace={workspace} />
         </div>
       ) : (
         <EmptyState icon={Lock} title="Só quem é dono do espaço">

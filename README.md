@@ -57,6 +57,11 @@
 - **Proteção contra abuso:** limite de tentativas de login e de cadastro, de requisições ao painel e de acessos por IP.
 - **Gestão de links:** criar, editar, pausar, excluir, copiar e gerar QR code, com abas por status, busca e ordenação.
   Clicar em um link abre todos os dados dele.
+- **Organização:** tags com filtro, ações em lote (pausar, reativar, marcar e excluir vários) e importação de até 500 links
+  de um CSV.
+- **Lixeira:** links excluídos ficam 30 dias na lixeira e podem ser restaurados com os acessos.
+- **Mais controle por link:** senha, data de início, página alternativa para quando o link estiver indisponível e
+  domínio próprio, como `go.suaempresa.com`, com HTTPS automático.
 - **Destino editável:** troque a URL original sem mudar o link curto nem o QR code já impresso.
 - **Interface web:** painel com menu lateral, tema claro e escuro, pronta para celular.
 - **Documentação interativa:** Swagger UI e ReDoc gerados a partir do código.
@@ -259,10 +264,20 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `GET` | `/api/invites/{token}` | Mostra o convite (espaço, quem convidou e o papel). Não exige login |
 | `POST` | `/api/invites/accept` | Aceita o convite. Exige estar conectado com o e-mail convidado |
 | `POST` | `/api/links` | Cria um link curto |
-| `GET` | `/api/links` | Lista os seus links, do mais novo para o mais antigo |
+| `GET` | `/api/links` | Lista os links, do mais novo para o mais antigo. Com `tag`, só os da tag; com `trash=true`, os da lixeira |
 | `GET` | `/api/links/{code}` | Mostra o status e os cliques, sem contar como acesso |
 | `PATCH` | `/api/links/{code}` | Edita, pausa ou reativa um link |
-| `DELETE` | `/api/links/{code}` | Exclui o link e os acessos dele |
+| `DELETE` | `/api/links/{code}` | Manda o link para a lixeira. Com `permanent=true`, apaga de vez um link da lixeira |
+| `POST` | `/api/links/{code}/restore` | Tira o link da lixeira |
+| `POST` | `/api/links/bulk` | Cria até 500 links. Cada item volta com o código ou o erro |
+| `POST` | `/api/links/batch` | A mesma ação em vários links: `pause`, `resume`, `delete`, `restore`, `purge`, `add_tag` ou `remove_tag` |
+| `GET` | `/api/tags` | Tags do espaço, com quantos links cada uma tem |
+| `PATCH` | `/api/tags/{id}` | Renomeia a tag ou troca a cor |
+| `DELETE` | `/api/tags/{id}` | Tira a tag de todos os links |
+| `GET` | `/api/workspaces/{id}/domains` | Domínios próprios, com o registro TXT de verificação |
+| `POST` | `/api/workspaces/{id}/domains` | Cadastra um domínio (só quem é dono) |
+| `POST` | `/api/workspaces/{id}/domains/{domain_id}/verify` | Confere o registro TXT agora |
+| `DELETE` | `/api/workspaces/{id}/domains/{domain_id}` | Remove o domínio. Os links continuam no domínio padrão |
 | `GET` | `/api/links/{code}/stats` | Acessos de um link por dia, aparelho, região, origem e campanha |
 | `GET` | `/api/stats` | Acessos de todos os seus links somados, com os mais acessados |
 | `GET` | `/api/audit` | Atividade do espaço, da mais recente para a mais antiga. Com `code`, só a de um link; continue com `before` |
@@ -337,6 +352,11 @@ Resposta `201 Created`:
 | `custom_alias` | não | 3 a 20 letras, números, `_` ou `-`. Nomes como `docs` e `links` são reservados |
 | `expires_at` | não | Data futura com fuso, como `2099-12-31T23:59:59-03:00` |
 | `max_clicks` | não | Inteiro maior que 0 |
+| `tags` | não | Até 20 nomes, de até 40 caracteres. Tags novas são criadas no espaço |
+| `password` | não | De 4 a 128 caracteres. Quem acessar precisa digitar a senha |
+| `starts_at` | não | Antes desta data, o link responde que ainda não está disponível |
+| `fallback_url` | não | Para onde vai quem acessa o link pausado, expirado ou antes do início |
+| `domain` | não | Um domínio próprio já verificado do espaço |
 
 ### Consultar um link
 

@@ -5,14 +5,15 @@ import { displayUrl, shortUrl } from '../config'
 
 interface Props {
   code: string
+  domain?: string | null
   iconOnly?: boolean
 }
 
-export function QrButton({ code, iconOnly = false }: Props) {
+export function QrButton({ code, domain, iconOnly = false }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [open, setOpen] = useState(false)
-  const url = shortUrl(code)
+  const url = shortUrl(code, domain)
 
   const show = () => {
     setOpen(true)

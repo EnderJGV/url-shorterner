@@ -4,6 +4,7 @@ const STATUS = {
   active: { label: 'Ativo', style: 'bg-success-soft text-success' },
   paused: { label: 'Pausado', style: 'bg-warning-soft text-warning' },
   expired: { label: 'Expirado', style: 'bg-danger-soft text-danger' },
+  scheduled: { label: 'Agendado', style: 'bg-accent-soft text-accent' },
 }
 
 export function LinkStatus({ status }: { status: LinkDetails['status'] }) {

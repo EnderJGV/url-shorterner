@@ -108,3 +108,17 @@ export const deleteWebhook = (id: number, hookId: number) => send<void>(`/${id}/
 export const testWebhook = (id: number, hookId: number) => send<Delivery>(`/${id}/webhooks/${hookId}/test`, 'POST')
 export const getDeliveries = (id: number, hookId: number, signal?: AbortSignal) =>
   request<Delivery[]>(`/api/workspaces/${id}/webhooks/${hookId}/deliveries`, { signal })
+
+export interface Domain {
+  id: number
+  hostname: string
+  verified: boolean
+  txt_name: string
+  txt_value: string
+  created_at: string
+}
+
+export const getDomains = (id: number, signal?: AbortSignal) => request<Domain[]>(`/api/workspaces/${id}/domains`, { signal })
+export const addDomain = (id: number, hostname: string) => send<Domain>(`/${id}/domains`, 'POST', { hostname })
+export const verifyDomain = (id: number, domainId: number) => send<Domain>(`/${id}/domains/${domainId}/verify`, 'POST')
+export const removeDomain = (id: number, domainId: number) => send<void>(`/${id}/domains/${domainId}`, 'DELETE')

@@ -79,6 +79,16 @@ docker compose -f docker-compose.prod.yml exec api sh -c 'echo golpe.com >> data
 
 O serviço `worker` verifica uma vez por dia os links ativos e pausa os que passaram a ser perigosos.
 
+## Domínios próprios
+
+Cada espaço pode usar o próprio domínio nos links. Em **Integrações**, cadastre o domínio e, no DNS dele, crie:
+
+- um registro `A` (ou `CNAME`) apontando para a VPS;
+- o registro `TXT` mostrado na tela, que prova que o domínio é seu.
+
+O worker confere o TXT a cada 10 minutos. Depois da verificação, o Caddy emite o certificado HTTPS no primeiro acesso.
+Domínios não verificados não recebem certificado.
+
 ## Atualizar
 
 ```bash

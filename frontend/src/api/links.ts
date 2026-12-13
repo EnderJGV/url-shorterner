@@ -7,12 +7,18 @@ export interface Link {
   expires_at: string | null
   max_clicks: number | null
   is_active: boolean
+  tags: string[]
+  has_password: boolean
+  starts_at: string | null
+  fallback_url: string | null
+  domain: string | null
+  deleted_at: string | null
 }
 
 export interface LinkDetails extends Link {
   created_at: string
   clicks: number
-  status: 'active' | 'paused' | 'expired'
+  status: 'active' | 'paused' | 'expired' | 'scheduled'
 }
 
 export interface CreateLinkPayload {
@@ -20,14 +26,24 @@ export interface CreateLinkPayload {
   custom_alias?: string
   expires_at?: string
   max_clicks?: number
+  tags?: string[]
+  password?: string
+  starts_at?: string
+  fallback_url?: string
+  domain?: string
 }
 
-/** Só os campos enviados mudam. `null` remove o limite. */
+/** Só os campos enviados mudam. `null` remove o limite, a data, a senha ou o domínio. */
 export interface LinkChanges {
   original_url?: string
   expires_at?: string | null
   max_clicks?: number | null
   is_active?: boolean
+  tags?: string[]
+  password?: string | null
+  starts_at?: string | null
+  fallback_url?: string | null
+  domain?: string | null
 }
 
 export type LinkField = keyof CreateLinkPayload
@@ -37,6 +53,11 @@ const FIELD_MESSAGES: Record<LinkField, string> = {
   custom_alias: 'Confira o final do link.',
   expires_at: 'Confira a data.',
   max_clicks: 'Confira o limite de cliques.',
+  tags: 'Confira as tags.',
+  password: 'Use de 4 a 128 caracteres.',
+  starts_at: 'Confira a data de início.',
+  fallback_url: 'Confira o endereço alternativo.',
+  domain: 'Escolha um domínio verificado.',
 }
 
 export class ApiError extends Error {
@@ -180,3 +201,38 @@ export const getAudit = (params: { code?: string; before?: number; limit?: numbe
   for (const [key, value] of Object.entries(params)) if (value !== undefined) query.set(key, String(value))
   return request<{ items: AuditItem[]; next_before: number | null }>(`/api/audit?${query}`, { signal })
 }
+
+export interface Tag {
+  id: number
+  name: string
+  color: string
+  links: number
+}
+
+const json = (method: string, body: unknown) => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+export const listTrash = (signal?: AbortSignal) => request<LinkDetails[]>('/api/links?trash=true', { signal })
+export const restoreLink = (code: string) =>
+  request<LinkDetails>(`/api/links/${encodeURIComponent(code)}/restore`, { method: 'POST' })
+export const purgeLink = (code: string) =>
+  request<void>(`/api/links/${encodeURIComponent(code)}?permanent=true`, { method: 'DELETE' })
+
+export type BatchActionName = 'pause' | 'resume' | 'delete' | 'restore' | 'purge' | 'add_tag' | 'remove_tag'
+export const batchLinks = (codes: string[], action: BatchActionName, tag?: string) =>
+  request<{ updated: number }>('/api/links/batch', json('POST', { codes, action, ...(tag && { tag }) }))
+
+export interface BulkResult {
+  index: number
+  code: string | null
+  error: string | null
+}
+export const bulkCreate = (links: CreateLinkPayload[]) => request<BulkResult[]>('/api/links/bulk', json('POST', { links }))
+
+export const listTags = (signal?: AbortSignal) => request<Tag[]>('/api/tags', { signal })
+export const updateTag = (id: number, changes: { name?: string; color?: string }) =>
+  request<Tag>(`/api/tags/${id}`, json('PATCH', changes))
+export const deleteTag = (id: number) => request<void>(`/api/tags/${id}`, { method: 'DELETE' })

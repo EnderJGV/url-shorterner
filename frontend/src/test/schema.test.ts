@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createLinkFormSchema, emptyForm, linkFormSchema, toChanges, toFormValues, toPayload } from '../schemas/link'
+import { createLinkFormSchema, emptyForm, linkFormSchema, splitTags, toChanges, toFormValues, toPayload } from '../schemas/link'
 
 const check = (values: Partial<typeof emptyForm>) =>
   linkFormSchema.safeParse({ ...emptyForm, original_url: 'https://exemplo.com', ...values }).success
@@ -48,6 +48,12 @@ describe('edição', () => {
     expires_at: '2020-01-01T12:34:56Z',
     max_clicks: 5,
     is_active: true,
+    tags: ['promo'],
+    has_password: true,
+    starts_at: null,
+    fallback_url: null,
+    domain: null,
+    deleted_at: null,
   }
   const initial = toFormValues(link)
 
@@ -67,5 +73,36 @@ describe('edição', () => {
     const schema = createLinkFormSchema(initial.expires_at)
     expect(schema.safeParse(initial).success).toBe(true)
     expect(schema.safeParse({ ...initial, expires_at: '2021-01-01T00:00' }).success).toBe(false)
+  })
+})
+
+describe('Campos extras do link', () => {
+  const base = {
+    code: 'x', original_url: 'https://a.com/', expires_at: null, max_clicks: null, is_active: true,
+    tags: ['a', 'b'], has_password: true, starts_at: null, fallback_url: null, domain: 'go.a.com', deleted_at: null,
+  }
+  const initial = toFormValues(base)
+
+  it('separa as tags por vírgula, sem repetir', () => {
+    expect(splitTags(' a, b ,a,, c ')).toEqual(['a', 'b', 'c'])
+  })
+
+  it('senha vazia mantém a atual, e remover manda null', () => {
+    expect(toChanges(initial, initial)).toEqual({})
+    expect(toChanges({ ...initial, password: 'nova-senha' }, initial)).toEqual({ password: 'nova-senha' })
+    expect(toChanges({ ...initial, remove_password: true }, initial)).toEqual({ password: null })
+  })
+
+  it('envia tags, domínio e página alternativa que mudaram', () => {
+    expect(toChanges({ ...initial, tags: 'b', domain: '', fallback_url: 'exemplo.com/fim' }, initial)).toEqual({
+      tags: ['b'],
+      domain: null,
+      fallback_url: 'https://exemplo.com/fim',
+    })
+  })
+
+  it('o início precisa vir antes da expiração', () => {
+    const result = linkFormSchema.safeParse({ ...emptyForm, original_url: 'a.com', starts_at: '2099-02-01T10:00', expires_at: '2099-01-01T10:00' })
+    expect(result.success).toBe(false)
   })
 })

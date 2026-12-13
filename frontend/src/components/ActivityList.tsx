@@ -11,6 +11,11 @@ const FIELD_LABELS: Record<string, string> = {
   expires_at: 'expiração',
   max_clicks: 'limite de acessos',
   is_active: 'status',
+  tags: 'tags',
+  password: 'senha',
+  starts_at: 'início',
+  fallback_url: 'página alternativa',
+  domain: 'domínio',
 }
 
 const role = (value: unknown) => ROLE_LABELS[value as keyof typeof ROLE_LABELS]?.toLowerCase() ?? String(value)
@@ -26,7 +31,11 @@ export function describe({ action, link_code, data }: AuditItem): string {
     case 'link.resumed':
       return `reativou ${link}`
     case 'link.deleted':
-      return `excluiu ${link}`
+      return `mandou ${link} para a lixeira`
+    case 'link.restored':
+      return `restaurou ${link} da lixeira`
+    case 'link.purged':
+      return `excluiu ${link} de vez`
     case 'link.updated': {
       const fields = Object.keys(data).map((field) => FIELD_LABELS[field] ?? field)
       return `mudou ${fields.join(', ')} de ${link}`
@@ -49,6 +58,12 @@ export function describe({ action, link_code, data }: AuditItem): string {
       return `adicionou o webhook ${data.url}`
     case 'webhook.deleted':
       return `excluiu o webhook ${data.url}`
+    case 'domain.added':
+      return `adicionou o domínio ${data.hostname}`
+    case 'domain.verified':
+      return `verificou o domínio ${data.hostname}`
+    case 'domain.removed':
+      return `removeu o domínio ${data.hostname}`
     case 'workspace.renamed':
       return `renomeou o espaço para "${data.name}"`
     default:
@@ -79,7 +94,7 @@ export function ActivityList({ code, limit = 30 }: { code?: string; limit?: numb
           <li key={item.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 text-sm">
             <p className="min-w-0 text-pretty">
               <strong className="font-medium">{item.user_name ?? 'Conta excluída'}</strong>{' '}
-              {!code && item.link_code && item.action !== 'link.deleted' ? (
+              {!code && item.link_code && !['link.deleted', 'link.purged'].includes(item.action) ? (
                 <a href={routes.link(item.link_code)} className="hover:text-accent hover:underline">
                   {describe(item)}
                 </a>

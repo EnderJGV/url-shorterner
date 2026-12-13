@@ -17,6 +17,12 @@ const promo: LinkDetails = {
   created_at: '2026-01-01T00:00:00Z',
   clicks: 2,
   status: 'active',
+  tags: [],
+  has_password: false,
+  starts_at: null,
+  fallback_url: null,
+  domain: null,
+  deleted_at: null,
 }
 const old: LinkDetails = { ...promo, code: 'antigo', original_url: 'https://velho.com/', clicks: 5, status: 'expired' }
 
@@ -96,6 +102,7 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
     const auth = /^\/api\/auth\/(me|login|register|logout|forgot-password|reset-password|verify-email|resend-verification)$/.exec(url)?.[1] as 'me' | undefined
     if (auth) return api[auth]()
     if (url === '/api/workspaces') return api.workspaces()
+    if (url === '/api/tags' || url.endsWith('/domains')) return json(200, [])
     if (url.startsWith('/api/audit')) return json(200, { items: [], next_before: null })
     if (url.startsWith('/api/workspaces/') || url.startsWith('/api/invites/')) return api.team(url, init)
     if (init?.method === 'POST') return api.post()
@@ -817,5 +824,45 @@ describe('Webhooks', () => {
     await user.type(await screen.findByLabelText('Endereço que recebe'), 'http://localhost/x')
     await user.click(screen.getByRole('button', { name: 'Adicionar webhook' }))
     expect(await screen.findByText(/a rede interna não é permitida/)).toBeInTheDocument()
+  })
+})
+
+describe('Gestão de links', () => {
+  const tagged = { ...promo, tags: ['instagram'] }
+
+  it('marca links e pausa todos de uma vez', async () => {
+    const bodies: unknown[] = []
+    const { user } = setup('#/links', {
+      post: () => json(200, { updated: 2 }),
+      list: () => json(200, [tagged, old]),
+    })
+    const fetchSpy = vi.mocked(fetch)
+    await user.click(await screen.findByRole('checkbox', { name: 'Marcar promo' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Marcar antigo' }))
+    expect(screen.getByText('2 marcados')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Pausar' }))
+    expect(await screen.findByText('2 links pausados.')).toBeInTheDocument()
+    for (const [url, init] of fetchSpy.mock.calls) if (url === '/api/links/batch') bodies.push(JSON.parse(init!.body as string))
+    expect(bodies).toEqual([{ codes: ['promo', 'antigo'], action: 'pause' }])
+  })
+
+  it('filtra pela tag e mostra as tags de cada link', async () => {
+    const { user } = setup('#/links', { list: () => json(200, [tagged, old]) })
+    expect(await screen.findByText('instagram', { selector: 'li' })).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Filtrar por tag'), 'instagram')
+    expect(screen.queryByText('/antigo')).not.toBeInTheDocument()
+    expect(screen.getByText('/promo')).toBeInTheDocument()
+  })
+
+  it('mostra a lixeira e restaura um link', async () => {
+    const { user, fetchMock } = setup('#/links', {
+      link: () => json(200, [{ ...old, deleted_at: '2026-12-01T00:00:00Z' }]),
+      post: () => json(200, old),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Lixeira' }))
+    expect(await screen.findByRole('heading', { name: 'Lixeira' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Restaurar antigo' }))
+    expect(await screen.findByText('/antigo foi restaurado')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/links/antigo/restore')).toBe(true)
   })
 })
