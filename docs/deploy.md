@@ -1,0 +1,104 @@
+# Publicar numa VPS
+
+O `docker-compose.prod.yml` sobe tudo em um servidor:
+
+| Serviço | O que faz |
+|---|---|
+| `web` | [Caddy](https://caddyserver.com/) com a interface já compilada. Emite e renova o certificado HTTPS e encaminha a API e os links curtos |
+| `api` | A API, que aplica as migrações ao iniciar |
+| `db` | PostgreSQL 16, acessível só pela rede interna |
+| `backup` | Uma cópia do banco por dia em `backups/`, apagando as antigas |
+
+Interface, API e links curtos ficam no mesmo domínio, então não é preciso configurar `CORS_ORIGINS`.
+
+## 1. Prepare o servidor
+
+- Uma VPS com Linux e pelo menos 1 GB de RAM, com [Docker](https://docs.docker.com/engine/install/) instalado.
+- Um domínio, como `encurta.exemplo.com`, com um registro `A` (e `AAAA`, se houver IPv6) apontando para o IP da VPS.
+- As portas 80 e 443 abertas no firewall. O Caddy usa a 80 para obter o certificado.
+
+## 2. Baixe o projeto e crie o `.env`
+
+```bash
+git clone https://github.com/EnderJGV/url-shorterner.git
+cd url-shorterner
+cp .env.example .env
+```
+
+No `.env`, mude pelo menos:
+
+```dotenv
+DB_PASSWORD=uma-senha-longa-e-aleatoria   # openssl rand -base64 32
+SITE_ADDRESS=encurta.exemplo.com
+ALLOW_SIGNUP=true                         # mude para false depois de criar as contas
+```
+
+`COOKIE_SECURE`, `DB_HOST` e `LOCAL_ACCESS_IP` já são ajustados pelo compose de produção.
+
+## 3. Suba
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build --wait
+```
+
+Abra `https://encurta.exemplo.com` e crie a primeira conta.
+
+Para conferir: `curl https://encurta.exemplo.com/api/health` deve responder `{"status":"ok","database":true,...}`.
+
+## 4. Base de regiões (opcional)
+
+```bash
+docker compose -f docker-compose.prod.yml exec api python scripts/download_geoip.py
+docker compose -f docker-compose.prod.yml restart api
+```
+
+Repita uma vez por mês para atualizar a base.
+
+## Atualizar
+
+```bash
+git pull
+docker compose -f docker-compose.prod.yml up -d --build --wait
+```
+
+As migrações rodam sozinhas quando a API reinicia. Antes de atualizar, confira se a cópia mais recente em `backups/` é de hoje.
+
+## Cópias do banco
+
+As cópias ficam em `backups/` no servidor, com uma por dia, guardadas por `BACKUP_KEEP_DAYS` dias (padrão 7). Leve-as
+também para fora da VPS, por exemplo com `rclone` ou `rsync`. Para restaurar:
+
+```bash
+gunzip -c backups/shortener_db-AAAA-MM-DD-HHMM.sql.gz | \
+  docker compose -f docker-compose.prod.yml exec -T db psql -U "$DB_USER" -d "$DB_NAME"
+```
+
+Restaure em um banco vazio. Para recriar o banco, **apagando os dados atuais**, use
+`docker compose -f docker-compose.prod.yml down` e `docker volume rm url-shortener_postgres_data`.
+
+## Ajustes
+
+| Variável | Para quê | Padrão |
+|---|---|---|
+| `SITE_ADDRESS` | Domínio do site | `localhost` |
+| `API_WORKERS` | Processos da API; um por núcleo é um bom começo | `2` |
+| `BACKUP_KEEP_DAYS` | Dias que as cópias ficam em `backups/` | `7` |
+
+Para testar no seu computador antes de publicar, deixe `SITE_ADDRESS=localhost` e abra <https://localhost>. O navegador
+avisa que o certificado não é confiável, porque é um certificado local.
+
+## Imagens prontas
+
+A cada tag `v*` (por exemplo `v1.0.0`), o GitHub Actions publica as imagens no GitHub Container Registry:
+
+- `ghcr.io/enderjgv/url-shorterner-api`
+- `ghcr.io/enderjgv/url-shorterner-web`
+
+Para usá-las em vez de compilar no servidor, defina no `.env`:
+
+```dotenv
+API_IMAGE=ghcr.io/enderjgv/url-shorterner-api:1.0.0
+WEB_IMAGE=ghcr.io/enderjgv/url-shorterner-web:1.0.0
+```
+
+e rode `docker compose -f docker-compose.prod.yml up -d --no-build --wait`.
