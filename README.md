@@ -191,6 +191,8 @@ docker compose -f docker-compose.prod.yml up -d --build --wait
 | `SHORT_URL_BASE` | Domínio dos links curtos, se for diferente do `APP_URL`. Links para ele são recusados | vazio |
 | `BLOCKLIST_PATH` | Arquivo com os [domínios bloqueados](#destinos-bloqueados) | `data/blocklist.txt` |
 | `SAFE_BROWSING_API_KEY` | Chave da Google Safe Browsing. Vazio: não consulta | vazio |
+| `LOG_FORMAT` | `json` grava uma linha JSON por evento, com o `request_id` da requisição | vazio |
+| `METRICS_TOKEN` | Libera `/metrics` (Prometheus) para quem enviar `Authorization: Bearer <token>` | vazio |
 | `ALLOW_PRIVATE_WEBHOOKS` | Só para desenvolvimento: aceita webhooks na rede local | `false` |
 | `GEOIP_DB_PATH` | Arquivo com a base de regiões | `data/geoip.mmdb` |
 | `LOCAL_ACCESS_IP` | Só para desenvolvimento: seu IP público, usado na região dos acessos locais | vazio |

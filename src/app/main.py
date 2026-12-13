@@ -17,6 +17,7 @@ from app.auth import verify_password
 from app.config import BASE_DIR, settings
 from app.database import get_db
 from app.geo import get_reader
+from app.observability import install as install_observability, setup_logging
 from app.ratelimit import client_ip, hit
 from app.routers import admin, auth, links, workspaces
 from app.services import claim_click, get_link_or_404, link_status, register_click
@@ -37,7 +38,9 @@ async def lifespan(app: FastAPI):
     yield
 
 
+setup_logging()
 app = FastAPI(title="URL Shortener API", lifespan=lifespan)
+install_observability(app)
 
 if settings.cors_origin_list:
     app.add_middleware(
