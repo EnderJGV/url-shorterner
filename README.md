@@ -42,6 +42,7 @@
   quem esquece a senha recebe um link para criar outra.
 - **Espaços:** separe links por projeto, cliente ou equipe. Cada espaço tem os próprios links e acessos, e a troca
   fica no menu lateral.
+- **Atividade:** veja quem criou, editou, pausou ou excluiu cada link e quem entrou no espaço.
 - **Equipes:** convide pessoas por e-mail para um espaço, como dono, editor (cria e edita links) ou leitor (só vê).
 - **Dashboard:** acessos por dia, horários de pico, links mais acessados, região com a bandeira de cada país, origem,
   campanha e aparelhos, com comparação ao período anterior.
@@ -245,6 +246,7 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `DELETE` | `/api/links/{code}` | Exclui o link e os acessos dele |
 | `GET` | `/api/links/{code}/stats` | Acessos de um link por dia, aparelho, região, origem e campanha |
 | `GET` | `/api/stats` | Acessos de todos os seus links somados, com os mais acessados |
+| `GET` | `/api/audit` | Atividade do espaço, da mais recente para a mais antiga. Com `code`, só a de um link; continue com `before` |
 | `GET` | `/api/clicks.csv` | Baixa os acessos do período. Com `code`, só os de um link |
 | `GET` | `/api/health` | Mostra se a API e o banco estão funcionando. Não exige login |
 | `GET` | `/{code}` | Redireciona para a URL original |

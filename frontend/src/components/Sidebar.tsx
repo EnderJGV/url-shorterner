@@ -1,4 +1,4 @@
-import { LayoutDashboard, Link2, LogOut, Moon, Plus, Sun, Users } from 'lucide-react'
+import { History, LayoutDashboard, Link2, LogOut, Moon, Plus, Sun, Users } from 'lucide-react'
 import type { User } from '../api/auth'
 import { useLogout } from '../hooks/useAuth'
 import { routes, type Route } from '../hooks/useHashRoute'
@@ -9,6 +9,7 @@ const ITEMS = [
   { href: routes.dashboard, label: 'Dashboard', icon: LayoutDashboard, pages: ['dashboard'] },
   { href: routes.links, label: 'Links', icon: Link2, pages: ['links', 'link'] },
   { href: routes.team, label: 'Equipe', icon: Users, pages: ['team'] },
+  { href: routes.activity, label: 'Atividade', icon: History, pages: ['activity'] },
 ]
 
 const ITEM =

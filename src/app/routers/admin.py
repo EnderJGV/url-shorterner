@@ -6,11 +6,13 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BeforeValidator
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models, schemas, stats, utils
-from app.auth import EditableWorkspaceId, WorkspaceId
+from app.audit import audit
+from app.auth import CurrentUser, EditableWorkspaceId, WorkspaceId
 from app.database import get_db
 from app.export import clicks_csv
 from app.safety import check_destination
@@ -63,7 +65,11 @@ PeriodParam = Annotated[stats.Period, Depends(get_period)]
 
 @router.post("/links", response_model=schemas.LinkResponse, status_code=status.HTTP_201_CREATED)
 def create_link(
-    payload: schemas.LinkCreate, request: Request, workspace_id: EditableWorkspaceId, db: Session = Depends(get_db)
+    payload: schemas.LinkCreate,
+    request: Request,
+    workspace_id: EditableWorkspaceId,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
 ):
     check_destination(str(payload.original_url), request)
     link = models.Link(
@@ -74,6 +80,7 @@ def create_link(
         max_clicks=payload.max_clicks,
     )
     db.add(link)
+    audit(db, workspace_id, user, "link.created", link.code, original_url=link.original_url)
     try:
         db.commit()
     except IntegrityError:
@@ -104,6 +111,7 @@ def update_link(
     payload: schemas.LinkUpdate,
     request: Request,
     workspace_id: EditableWorkspaceId,
+    user: CurrentUser,
     db: Session = Depends(get_db),
 ):
     """Altera só os campos enviados. Com `is_active: false`, o link fica pausado."""
@@ -112,16 +120,23 @@ def update_link(
     if "original_url" in changes:
         changes["original_url"] = str(changes["original_url"])
         check_destination(changes["original_url"], request)
-    for field, value in changes.items():
+    changed = {field: value for field, value in changes.items() if getattr(link, field) != value}
+    for field, value in changed.items():
         setattr(link, field, value)
+    if set(changed) == {"is_active"}:
+        audit(db, workspace_id, user, "link.resumed" if link.is_active else "link.paused", link.code)
+    elif changed:
+        audit(db, workspace_id, user, "link.updated", link.code, **changed)
     db.commit()
     return to_details(link)
 
 
 @router.delete("/links/{code}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_link(code: str, workspace_id: EditableWorkspaceId, db: Session = Depends(get_db)):
+def delete_link(code: str, workspace_id: EditableWorkspaceId, user: CurrentUser, db: Session = Depends(get_db)):
     """Exclui o link e todos os acessos dele. Não dá para desfazer."""
-    db.delete(get_link_or_404(code, db, workspace_id))
+    link = get_link_or_404(code, db, workspace_id)
+    audit(db, workspace_id, user, "link.deleted", link.code, original_url=link.original_url)
+    db.delete(link)
     db.commit()
 
 
@@ -160,3 +175,34 @@ def export_clicks(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
     )
+
+
+@router.get("/audit", response_model=schemas.AuditPage)
+def list_audit(
+    workspace_id: WorkspaceId,
+    db: Session = Depends(get_db),
+    code: Annotated[str | None, Query(description="Só a atividade deste link")] = None,
+    before: Annotated[int | None, Query(description="Continua a lista: o next_before da página anterior")] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+):
+    """Atividade do espaço, da mais recente para a mais antiga."""
+    query = (
+        select(models.AuditEvent, models.User.name)
+        .outerjoin(models.User, models.User.id == models.AuditEvent.user_id)
+        .where(models.AuditEvent.workspace_id == workspace_id)
+        .order_by(models.AuditEvent.id.desc())
+        .limit(limit + 1)
+    )
+    if code is not None:
+        query = query.where(models.AuditEvent.link_code == code)
+    if before is not None:
+        query = query.where(models.AuditEvent.id < before)
+    rows = db.execute(query).all()
+    items = [
+        schemas.AuditItem(
+            id=event.id, action=event.action, user_name=name, link_code=event.link_code,
+            data=event.data, created_at=event.created_at,
+        )
+        for event, name in rows[:limit]
+    ]
+    return schemas.AuditPage(items=items, next_before=items[-1].id if len(rows) > limit else None)

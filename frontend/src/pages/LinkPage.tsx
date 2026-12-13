@@ -1,5 +1,7 @@
+import { ActivityList } from '../components/ActivityList'
+import { Panel } from '../components/Panel'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CalendarClock, CalendarPlus, ExternalLink, MousePointerClick, SearchX, Sigma } from 'lucide-react'
+import { ArrowLeft, CalendarClock, CalendarPlus, ExternalLink, History, MousePointerClick, SearchX, Sigma } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, getLink, getLinkStats, type StatsPeriod } from '../api/links'
 import { CampaignButton } from '../components/CampaignButton'
@@ -104,6 +106,11 @@ export function LinkPage({ code }: { code: string }) {
               </>
             )}
           </QueryView>
+          <div className="mt-6">
+            <Panel title="Histórico" icon={History}>
+              <ActivityList code={code} limit={10} />
+            </Panel>
+          </div>
         </>
       )}
     </>

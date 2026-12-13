@@ -96,6 +96,7 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
     const auth = /^\/api\/auth\/(me|login|register|logout|forgot-password|reset-password|verify-email|resend-verification)$/.exec(url)?.[1] as 'me' | undefined
     if (auth) return api[auth]()
     if (url === '/api/workspaces') return api.workspaces()
+    if (url.startsWith('/api/audit')) return json(200, { items: [], next_before: null })
     if (url.startsWith('/api/workspaces/') || url.startsWith('/api/invites/')) return api.team(url, init)
     if (init?.method === 'POST') return api.post()
     if (init?.method === 'PATCH') return api.patch()
@@ -749,5 +750,25 @@ describe('Equipe e papéis', () => {
     expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
     expect(sessionStorage.getItem('pending-invite')).toBe('token-de-teste-1234567890')
     sessionStorage.clear()
+  })
+})
+
+describe('Atividade', () => {
+  it('descreve o que cada pessoa fez', async () => {
+    const { describe: phrase } = await import('../components/ActivityList')
+    const item = { id: 1, user_name: 'Ana', link_code: 'promo', created_at: '2026-12-01T00:00:00Z' }
+    expect(phrase({ ...item, action: 'link.paused', data: {} })).toBe('pausou /promo')
+    expect(phrase({ ...item, action: 'link.updated', data: { original_url: 'x', max_clicks: 3 } })).toBe(
+      'mudou destino, limite de acessos de /promo',
+    )
+    expect(phrase({ ...item, action: 'member.invited', link_code: null, data: { email: 'bia@x.com', role: 'viewer' } })).toBe(
+      'convidou bia@x.com como leitor',
+    )
+  })
+
+  it('mostra a atividade do espaço com quem fez', async () => {
+    setup('#/atividade')
+    expect(await screen.findByRole('heading', { name: 'Atividade' })).toBeInTheDocument()
+    expect(await screen.findByText('Nenhuma atividade ainda')).toBeInTheDocument()
   })
 })

@@ -7,6 +7,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app import mailer, models, schemas
+from app.audit import audit
 from app.auth import CurrentUser, hash_token
 from app.database import get_db
 from app.ratelimit import client_ip, hit
@@ -70,6 +71,7 @@ def rename_workspace(
 ):
     require_owner(get_own_membership(workspace_id, user, db))
     db.get(models.Workspace, workspace_id).name = payload.name
+    audit(db, workspace_id, user, "workspace.renamed", name=payload.name)
     db.commit()
     return _summaries(db, user, workspace_id)[0]
 
@@ -154,6 +156,7 @@ def invite(
         expires_at=datetime.now(timezone.utc) + INVITE_DURATION,
     )
     db.add(created)
+    audit(db, workspace_id, user, "member.invited", email=payload.email, role=payload.role)
     db.commit()
     workspace = db.get(models.Workspace, workspace_id)
     background_tasks.add_task(mailer.send_invite, payload.email, user.name, workspace.name, token)
@@ -180,8 +183,9 @@ def change_role(
     if member.role == "owner" and payload.role != "owner" and _owners(db, workspace_id) == 1:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="O espaço precisa de pelo menos um dono.")
     member.role = payload.role
-    db.commit()
     person = db.get(models.User, user_id)
+    audit(db, workspace_id, user, "member.role_changed", name=person.name, role=payload.role)
+    db.commit()
     return schemas.MemberResponse(user_id=person.id, name=person.name, email=person.email, role=member.role)
 
 
@@ -200,6 +204,10 @@ def remove_member(workspace_id: int, user_id: int, user: CurrentUser, db: Sessio
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Este é o único espaço dessa conta. Crie outro antes de sair."
         )
+    if user_id == user.id:
+        audit(db, workspace_id, user, "member.left")
+    else:
+        audit(db, workspace_id, user, "member.removed", name=db.get(models.User, user_id).name)
     db.delete(member)
     db.commit()
 
@@ -238,6 +246,7 @@ def accept_invite(payload: schemas.InviteAccept, user: CurrentUser, db: Session 
         )
     if db.get(models.Membership, (found.workspace_id, user.id)) is None:
         db.add(models.Membership(workspace_id=found.workspace_id, user_id=user.id, role=found.role))
+        audit(db, found.workspace_id, user, "member.joined", role=found.role)
     # O e-mail chegou: está confirmado
     user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)
     workspace_id = found.workspace_id

@@ -263,3 +263,17 @@ class WorkspaceResponse(BaseModel):
     role: Literal["owner", "editor", "viewer"]
     members: int
     links: int
+
+
+class AuditItem(BaseModel):
+    id: int
+    action: str
+    user_name: str | None
+    link_code: str | None
+    data: dict
+    created_at: datetime
+
+
+class AuditPage(BaseModel):
+    items: list[AuditItem]
+    next_before: int | None

@@ -13,6 +13,7 @@ import { EmailLinkPage } from './pages/EmailLinkPage'
 import { LinkPage } from './pages/LinkPage'
 import { LinksPage } from './pages/LinksPage'
 import { TeamPage } from './pages/TeamPage'
+import { ActivityPage } from './pages/ActivityPage'
 import { useWorkspaceId } from './workspace'
 
 export function App() {
@@ -57,6 +58,7 @@ function Admin({ user }: { user: User }) {
           {route.page === 'links' && <LinksPage creating={route.creating} />}
           {code && <LinkPage key={code} code={code} />}
           {route.page === 'team' && <TeamPage user={user} />}
+          {route.page === 'activity' && <ActivityPage />}
         </div>
       </main>
       <Toaster />

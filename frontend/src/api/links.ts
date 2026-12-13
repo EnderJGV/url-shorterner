@@ -161,3 +161,18 @@ export function clicksCsvUrl(period: StatsPeriod, code?: string) {
   if (workspace) query.set('workspace', workspace)
   return `${API_URL}/api/clicks.csv?${query}`
 }
+
+export interface AuditItem {
+  id: number
+  action: string
+  user_name: string | null
+  link_code: string | null
+  data: Record<string, unknown>
+  created_at: string
+}
+
+export const getAudit = (params: { code?: string; before?: number; limit?: number }, signal?: AbortSignal) => {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) if (value !== undefined) query.set(key, String(value))
+  return request<{ items: AuditItem[]; next_before: number | null }>(`/api/audit?${query}`, { signal })
+}
