@@ -1,7 +1,8 @@
 import { ActivityList } from '../components/ActivityList'
 import { Panel } from '../components/Panel'
+import { RankedBars } from '../components/RankedBars'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CalendarClock, CalendarPlus, ExternalLink, History, MousePointerClick, SearchX, Sigma } from 'lucide-react'
+import { ArrowLeft, CalendarClock, CalendarPlus, ExternalLink, History, MousePointerClick, SearchX, Sigma, Split } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, getLink, getLinkStats, type StatsPeriod } from '../api/links'
 import { CampaignButton } from '../components/CampaignButton'
@@ -104,6 +105,17 @@ export function LinkPage({ code }: { code: string }) {
                   ]}
                 />
                 <StatsCharts stats={data} />
+                {(data.targets?.filter(({ target }) => target).length ?? 0) > 1 && (
+                  <div className="mt-5">
+                    <Panel title="Destinos servidos" icon={Split}>
+                      <RankedBars
+                        items={data.targets!.filter(({ target }) => target).map(({ target, clicks }) => ({ label: displayUrl(target!), clicks }))}
+                        total={data.period_total}
+                      />
+                      <p className="text-muted mt-5 text-xs">Para quem cada acesso foi mandado: o destino principal, as regras ou as variantes do teste A/B.</p>
+                    </Panel>
+                  </div>
+                )}
               </>
             )}
           </QueryView>

@@ -13,6 +13,21 @@ export interface Link {
   fallback_url: string | null
   domain: string | null
   deleted_at: string | null
+  rules: LinkRule[]
+  og_title: string | null
+  og_description: string | null
+  og_image: string | null
+  redirect_type: RedirectType
+}
+
+export type RuleKind = 'device' | 'os' | 'country' | 'language' | 'ab'
+export type RedirectType = 301 | 302 | 307 | 308
+
+export interface LinkRule {
+  kind: RuleKind
+  value: string | null
+  url: string
+  weight: number
 }
 
 export interface LinkDetails extends Link {
@@ -31,6 +46,11 @@ export interface CreateLinkPayload {
   starts_at?: string
   fallback_url?: string
   domain?: string
+  rules?: LinkRule[]
+  og_title?: string
+  og_description?: string
+  og_image?: string
+  redirect_type?: RedirectType
 }
 
 /** Só os campos enviados mudam. `null` remove o limite, a data, a senha ou o domínio. */
@@ -44,6 +64,11 @@ export interface LinkChanges {
   starts_at?: string | null
   fallback_url?: string | null
   domain?: string | null
+  rules?: LinkRule[]
+  og_title?: string | null
+  og_description?: string | null
+  og_image?: string | null
+  redirect_type?: RedirectType
 }
 
 export type LinkField = keyof CreateLinkPayload
@@ -58,6 +83,11 @@ const FIELD_MESSAGES: Record<LinkField, string> = {
   starts_at: 'Confira a data de início.',
   fallback_url: 'Confira o endereço alternativo.',
   domain: 'Escolha um domínio verificado.',
+  rules: 'Confira as regras de destino.',
+  og_title: 'Use até 200 caracteres.',
+  og_description: 'Use até 500 caracteres.',
+  og_image: 'Confira o endereço da imagem.',
+  redirect_type: 'Escolha um tipo de redirecionamento.',
 }
 
 export class ApiError extends Error {
@@ -155,6 +185,7 @@ export interface Stats {
   cities: { country: string | null; region: string | null; city: string | null; clicks: number }[]
   sources: { source: string | null; clicks: number }[]
   campaigns: { campaign: string | null; clicks: number }[]
+  targets?: { target: string | null; clicks: number }[]
 }
 
 export interface Overview extends Stats {

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { CreateLinkPayload, Link, LinkChanges } from '../api/links'
+import type { CreateLinkPayload, Link, LinkChanges, LinkRule, RedirectType, RuleKind } from '../api/links'
 
 /** Aceita "exemplo.com" e completa com https://. */
 export function normalizeUrl(value: string): string {
@@ -55,6 +55,29 @@ export const createLinkFormSchema = (currentExpiry = '') => z.object({
     .trim()
     .refine((v) => v === '' || isHttpUrl(v), 'Use um endereço válido, como https://exemplo.com.'),
   domain: z.string(),
+  rules: z
+    .array(
+      z.object({
+        kind: z.enum(['device', 'os', 'country', 'language', 'ab']),
+        value: z.string().trim(),
+        url: z.string().trim().refine(isHttpUrl, 'Use um endereço válido.'),
+        weight: z.string().trim(),
+      }).superRefine((rule, ctx) => {
+        if (rule.kind === 'ab') {
+          const weight = Number(rule.weight)
+          if (!/^\d+$/.test(rule.weight) || weight < 1 || weight > 100)
+            ctx.addIssue({ code: 'custom', path: ['weight'], message: 'Use de 1 a 100.' })
+        } else if (!rule.value) ctx.addIssue({ code: 'custom', path: ['value'], message: 'Escolha o valor.' })
+        else if (rule.kind === 'country' && !/^[a-zA-Z]{2}$/.test(rule.value))
+          ctx.addIssue({ code: 'custom', path: ['value'], message: 'Use 2 letras, como BR.' })
+      }),
+    )
+    .max(20, 'Use até 20 regras.')
+    .refine((rules) => rules.filter((r) => r.kind === 'ab').reduce((sum, r) => sum + Number(r.weight || 0), 0) <= 100, 'Os pesos do teste A/B somam mais de 100%.'),
+  og_title: z.string().max(200, 'Use até 200 caracteres.'),
+  og_description: z.string().max(500, 'Use até 500 caracteres.'),
+  og_image: z.string().trim().refine((v) => v === '' || isHttpUrl(v), 'Use um endereço válido.'),
+  redirect_type: z.enum(['301', '302', '307', '308']),
 }).refine((v) => !v.starts_at || !v.expires_at || new Date(v.starts_at) < new Date(v.expires_at), {
   message: 'O início precisa ser antes da expiração.',
   path: ['starts_at'],
@@ -75,6 +98,11 @@ export const emptyForm: LinkFormValues = {
   starts_at: '',
   fallback_url: '',
   domain: '',
+  rules: [],
+  og_title: '',
+  og_description: '',
+  og_image: '',
+  redirect_type: '307',
 }
 
 /** "promo, instagram" vira ["promo", "instagram"], sem repetir. */
@@ -94,8 +122,27 @@ export function toPayload(values: LinkFormValues): CreateLinkPayload {
     ...(values.starts_at && { starts_at: new Date(values.starts_at).toISOString() }),
     ...(values.fallback_url.trim() && { fallback_url: normalizeUrl(values.fallback_url) }),
     ...(values.domain && { domain: values.domain }),
+    ...(values.rules.length > 0 && { rules: toRules(values.rules) }),
+    ...(values.og_title.trim() && { og_title: values.og_title.trim() }),
+    ...(values.og_description.trim() && { og_description: values.og_description.trim() }),
+    ...(values.og_image.trim() && { og_image: normalizeUrl(values.og_image) }),
+    ...(values.redirect_type !== '307' && { redirect_type: Number(values.redirect_type) as RedirectType }),
   }
 }
+
+type RuleValues = LinkFormValues['rules']
+
+function toRules(rules: RuleValues): LinkRule[] {
+  return rules.map(({ kind, value, url, weight }) => ({
+    kind,
+    value: kind === 'ab' ? null : value,
+    url: normalizeUrl(url),
+    weight: kind === 'ab' ? Number(weight) : 0,
+  }))
+}
+
+const fromRules = (rules: LinkRule[]): RuleValues =>
+  rules.map(({ kind, value, url, weight }) => ({ kind: kind as RuleKind, value: value ?? '', url, weight: kind === 'ab' ? String(weight) : '' }))
 
 /** Data no formato do campo datetime-local, no horário do navegador. */
 function toLocalInput(iso: string): string {
@@ -114,6 +161,11 @@ export const toFormValues = (link: Link): LinkFormValues => ({
   starts_at: link.starts_at ? toLocalInput(link.starts_at) : '',
   fallback_url: link.fallback_url ?? '',
   domain: link.domain ?? '',
+  rules: fromRules(link.rules ?? []),
+  og_title: link.og_title ?? '',
+  og_description: link.og_description ?? '',
+  og_image: link.og_image ?? '',
+  redirect_type: String(link.redirect_type ?? 307) as LinkFormValues['redirect_type'],
 })
 
 /** Só o que mudou. Campo esvaziado vira `null`, que remove o limite. */
@@ -129,6 +181,11 @@ export function toChanges(values: LinkFormValues, initial: LinkFormValues): Link
     ...(changed('starts_at') && { starts_at }),
     ...(changed('fallback_url') && { fallback_url }),
     ...(changed('domain') && { domain: values.domain || null }),
+    ...(JSON.stringify(values.rules) !== JSON.stringify(initial.rules) && { rules: toRules(values.rules) }),
+    ...(changed('og_title') && { og_title: values.og_title.trim() || null }),
+    ...(changed('og_description') && { og_description: values.og_description.trim() || null }),
+    ...(changed('og_image') && { og_image: values.og_image.trim() ? normalizeUrl(values.og_image) : null }),
+    ...(changed('redirect_type') && { redirect_type: Number(values.redirect_type) as RedirectType }),
     // Senha vazia mantém a atual
     ...(values.remove_password ? { password: null } : values.password && { password: values.password }),
   }

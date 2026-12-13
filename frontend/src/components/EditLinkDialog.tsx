@@ -12,7 +12,7 @@ import { toast } from './Toaster'
 export function EditLinkDialog({ link, onClose }: { link: LinkDetails; onClose: () => void }) {
   const refresh = useRefreshLinks()
   const initial = toFormValues(link)
-  const { register, handleSubmit, setError, formState } = useForm<LinkFormValues>({
+  const { register, control, handleSubmit, setError, formState } = useForm<LinkFormValues>({
     resolver: zodResolver(createLinkFormSchema(initial.expires_at)),
     defaultValues: initial,
   })
@@ -71,7 +71,7 @@ export function EditLinkDialog({ link, onClose }: { link: LinkDetails; onClose: 
           <input {...field('max_clicks')} type="text" inputMode="numeric" autoComplete="off" className="field" />
         </Field>
         <div className="grid gap-5 sm:grid-cols-2">
-          <LinkExtraFields register={register} errors={errors} prefix="edit-" hasPassword={link.has_password} />
+          <LinkExtraFields register={register} control={control} errors={errors} prefix="edit-" hasPassword={link.has_password} />
         </div>
 
         {error && !isFieldError && (
