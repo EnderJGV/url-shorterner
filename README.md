@@ -43,6 +43,7 @@
 - **Links de campanha:** monte variações com UTM para saber se o acesso veio do Instagram, do WhatsApp ou do e-mail.
 - **Exportação:** baixe os acessos em CSV, pronto para abrir no Excel.
 - **Privacidade:** a região é descoberta no próprio servidor, e o IP de quem acessa nunca é gravado.
+- **Proteção contra abuso:** limite de tentativas de login e de cadastro, de requisições ao painel e de acessos por IP.
 - **Gestão de links:** criar, editar, pausar, excluir, copiar e gerar QR code, com abas por status, busca e ordenação.
   Clicar em um link abre todos os dados dele.
 - **Destino editável:** troque a URL original sem mudar o link curto nem o QR code já impresso.
@@ -148,6 +149,7 @@ docker compose -f docker-compose.prod.yml up -d --build --wait
 | `CORS_ORIGINS` | Endereços do site, separados por vírgula, se ele estiver em outro domínio | vazio |
 | `COOKIE_SECURE` | Use `true` quando o site estiver em HTTPS | `false` |
 | `ALLOW_SIGNUP` | `false` impede a criação de novas contas | `true` |
+| `RATE_LIMIT_ENABLED` | `false` desliga os [limites](#limites). Não use em produção | `true` |
 | `GEOIP_DB_PATH` | Arquivo com a base de regiões | `data/geoip.mmdb` |
 | `LOCAL_ACCESS_IP` | Só para desenvolvimento: seu IP público, usado na região dos acessos locais | vazio |
 
@@ -291,6 +293,20 @@ A resposta traz `total`, `period_total`, `previous_total` (o período anterior, 
 `campaigns`. Nas listas, nulo reúne os acessos sem aquela informação. Os aparelhos são estimados pelo user agent, e
 `bot` reúne robôs e prévias automáticas de link, como as do WhatsApp.
 
+### Limites
+
+| O quê | Limite |
+|---|---|
+| Login com o mesmo e-mail | 5 tentativas erradas a cada 15 minutos, por IP. Acertar a senha zera a contagem |
+| Login de um mesmo IP | 20 tentativas a cada 15 minutos |
+| Cadastro | 5 contas por hora, por IP |
+| Rotas do painel (`/api/links`, `/api/stats`...) | 300 por minuto, por conta |
+| Links curtos | 120 acessos por minuto, por IP |
+
+A contagem fica no PostgreSQL, então vale para todos os processos da API. Atrás de um proxy, configure
+`FORWARDED_ALLOW_IPS` (veja [Região e origem dos acessos](#região-e-origem-dos-acessos)): sem isso, todos os acessos
+parecem vir do mesmo IP e dividem o mesmo limite.
+
 ### Acessar um link
 
 Abra <http://127.0.0.1:8000/meu-link> no navegador. A API responde com `307 Temporary Redirect` para a URL original.
@@ -303,6 +319,7 @@ Abra <http://127.0.0.1:8000/meu-link> no navegador. A API responde com `307 Temp
 | `404 Not Found` | O código não existe ou é de outra conta |
 | `409 Conflict` | O código ou o e-mail já está em uso |
 | `410 Gone` | O link está pausado ou expirou por data ou cliques |
+| `429 Too Many Requests` | Passou do [limite](#limites). O cabeçalho `Retry-After` diz quantos segundos esperar |
 | `422` | Dados inválidos, como data no passado ou sem fuso |
 
 ## Arquitetura
@@ -424,7 +441,6 @@ erDiagram
 ### Limitações conhecidas
 
 - Como o clique é gravado depois da resposta, acessos simultâneos podem passar um pouco de `max_clicks`.
-- Ainda não há limite de tentativas de login nem de requisições. Não exponha a API na internet sem essa proteção.
 - Não há recuperação de senha por e-mail. Use `uv run scripts/reset_password.py voce@exemplo.com`.
 
 ## Roadmap
@@ -442,7 +458,7 @@ erDiagram
 - [x] Região, origem e campanha dos acessos
 - [x] Exportação em CSV
 - [x] Período personalizado nos gráficos
-- [ ] Limite de tentativas de login e de requisições
+- [x] Limite de tentativas de login e de requisições
 - [ ] Cache de redirecionamentos
 - [x] Imagem Docker da API e deploy
 

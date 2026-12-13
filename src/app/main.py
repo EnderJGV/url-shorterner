@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from alembic import command
 from alembic.config import Config
@@ -12,12 +13,15 @@ from sqlalchemy.orm import Session
 from app.config import BASE_DIR, settings
 from app.database import get_db
 from app.geo import get_reader
+from app.ratelimit import client_ip, hit
 from app.routers import admin, auth
 from app.services import count_clicks, get_link_or_404, link_status, register_click
 from app.traffic import add_campaign, describe_visit
 
 # Sem isto, o navegador poderia guardar a resposta e ignorar uma edição ou reativação do link
 NO_STORE = {"Cache-Control": "no-store"}
+# Por IP: bem acima do uso normal, mas segura robôs que disparam acessos em massa
+REDIRECT_LIMIT_PER_MINUTE = 120
 
 
 @asynccontextmanager
@@ -62,6 +66,7 @@ def redirect_to_url(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
+    hit(f"redirect:{client_ip(request)}", REDIRECT_LIMIT_PER_MINUTE, timedelta(minutes=1))
     link = get_link_or_404(code, db)
     clicks = count_clicks(link, db) if link.max_clicks is not None else 0
     state = link_status(link, clicks)
