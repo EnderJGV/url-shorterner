@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <h1>Encurtar esta página</h1>
+    <p id="page" class="muted"></p>
+    <form id="form">
+      <label for="alias">Final do link (opcional)</label>
+      <input id="alias" maxlength="20" pattern="[A-Za-z0-9_-]{3,20}" placeholder="promo" autocomplete="off" />
+      <div class="row"><button type="submit" id="submit">Encurtar</button></div>
+    </form>
+    <div id="result" hidden>
+      <p class="muted">Link copiado:</p>
+      <p class="link" id="short"></p>
+      <div class="row">
+        <button type="button" id="copy" class="quiet">Copiar de novo</button>
+        <button type="button" id="open" class="quiet">Ver no painel</button>
+      </div>
+    </div>
+    <p id="error" class="error" role="alert"></p>
+    <p class="muted"><a href="options.html" target="_blank">Opções</a></p>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

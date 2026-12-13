@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "URL Shortener",
+  "version": "0.1.0",
+  "description": "Encurta a aba atual com o seu URL Shortener e copia o link.",
+  "action": { "default_popup": "popup.html", "default_title": "Encurtar esta página" },
+  "options_page": "options.html",
+  "permissions": ["activeTab", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Encurtar a aba atual" }
+  }
+}
