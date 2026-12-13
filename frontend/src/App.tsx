@@ -17,6 +17,9 @@ import { ActivityPage } from './pages/ActivityPage'
 import { IntegrationsPage } from './pages/IntegrationsPage'
 import { ComparePage } from './pages/ComparePage'
 import { useWorkspaceId } from './workspace'
+import { useShortcuts } from './hooks/useShortcuts'
+import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { useCanEdit } from './components/WorkspaceSwitcher'
 
 export function App() {
   const user = useUser()
@@ -37,6 +40,7 @@ function Admin({ user }: { user: User }) {
   const code = route.page === 'link' ? route.code : null
   // Trocar de espaço monta as páginas de novo, com os dados do novo espaço
   const workspace = useWorkspaceId()
+  const shortcuts = useShortcuts(useCanEdit())
 
   // O relatório semanal chega às 8h no fuso do navegador
   useEffect(() => {
@@ -72,6 +76,7 @@ function Admin({ user }: { user: User }) {
         </div>
       </main>
       <Toaster />
+      {shortcuts.help && <ShortcutsDialog onClose={shortcuts.closeHelp} />}
     </div>
   )
 }

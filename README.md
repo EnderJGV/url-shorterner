@@ -70,7 +70,8 @@
 - **Mais controle por link:** senha, data de início, página alternativa para quando o link estiver indisponível e
   domínio próprio, como `go.suaempresa.com`, com HTTPS automático.
 - **Destino editável:** troque a URL original sem mudar o link curto nem o QR code já impresso.
-- **Interface web:** painel com menu lateral, tema claro e escuro, pronta para celular.
+- **Interface web:** painel com menu lateral, tema claro e escuro, pronta para celular. Pode ser instalada como app
+  (PWA) e tem atalhos de teclado: `n` cria um link, `/` busca, `g d` e `g l` navegam e `?` mostra todos.
 - **Documentação interativa:** Swagger UI e ReDoc gerados a partir do código.
 - **Pronto para publicar:** imagens Docker, HTTPS automático com Caddy e cópia diária do banco. Veja
   [Publicar](#publicar).
