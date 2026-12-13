@@ -1,7 +1,7 @@
 """Tabelas. Ao mudar algo aqui, crie a migração: uv run alembic revision --autogenerate -m "o que mudou"."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Table, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, String, Table, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -22,6 +22,8 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     # Vazio até a pessoa abrir o link enviado por e-mail
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Fuso do navegador, para o relatório semanal chegar de manhã
+    timezone: Mapped[str] = mapped_column(String(64), default="America/Sao_Paulo", server_default="America/Sao_Paulo")
 
     @property
     def email_verified(self) -> bool:
@@ -50,6 +52,34 @@ class UserToken(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class DailySalt(Base):
+    """Sal do dia para o hash dos visitantes. Apagado depois de 2 dias: daí em diante, o hash não pode ser refeito."""
+
+    __tablename__ = "daily_salts"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    salt: Mapped[str] = mapped_column(String(64))
+
+
+class Alert(Base):
+    """Aviso por e-mail ou webhook quando um link passa de N acessos ou está perto de expirar."""
+
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("links.id", ondelete="CASCADE"), index=True)
+    # clicks_over (threshold = acessos) ou expiring_soon (threshold = horas antes de expirar)
+    kind: Mapped[str] = mapped_column(String(20))
+    threshold: Mapped[int] = mapped_column(Integer)
+    # email (para quem criou) ou webhook (evento alert.fired)
+    channel: Mapped[str] = mapped_column(String(20))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Cada alerta dispara uma vez. Editar o link (mais cliques, nova data) não o rearma
+    fired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Workspace(Base):
     """Dono dos links. Hoje cada usuário tem o seu; depois poderá ser de uma equipe."""
 
@@ -70,6 +100,9 @@ class Membership(Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     role: Mapped[str] = mapped_column(String(20), default="owner")
+    # Resumo dos acessos da semana por e-mail, toda segunda de manhã
+    weekly_report: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    last_report_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Invite(Base):
@@ -265,6 +298,8 @@ class ClickLog(Base):
     utm_campaign: Mapped[str | None] = mapped_column(String(100))
     # Destino servido: o principal, o de uma regra ou o de uma variante A/B
     target_url: Mapped[str | None] = mapped_column(String(2048))
+    # Identifica a mesma pessoa no mesmo dia, sem guardar o IP: hash com um sal que é apagado depois
+    visitor_hash: Mapped[str | None] = mapped_column(String(64))
 
     link: Mapped["Link"] = relationship(back_populates="clicks")
 

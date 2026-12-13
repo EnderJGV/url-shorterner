@@ -7,11 +7,11 @@ from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models import ClickLog, Link
-from app.stats import Period, device
+from app.stats import Period, browser, device, system
 
 HEADER = [
-    "data", "link", "destino", "aparelho", "pais", "estado", "cidade", "origem",
-    "utm_source", "utm_medium", "utm_campaign",
+    "data", "link", "destino", "aparelho", "navegador", "sistema", "pais", "estado", "cidade", "origem",
+    "utm_source", "utm_medium", "utm_campaign", "destino_servido",
 ]
 DEVICES = {
     "mobile": "Celular", "tablet": "Tablet", "desktop": "Computador", "bot": "Robô ou prévia", "unknown": "",
@@ -26,7 +26,7 @@ def _safe(value: str | None) -> str:
 def clicks_csv(workspace_id: int, period: Period, link_id: int | None) -> Iterator[str]:
     """Em partes, para não carregar todos os acessos na memória."""
     query = (
-        select(ClickLog, Link.code, Link.original_url, device)
+        select(ClickLog, Link.code, Link.original_url, device, browser, system)
         .join(Link, ClickLog.link_id == Link.id)
         .where(Link.workspace_id == workspace_id, Link.deleted_at.is_(None), period.contains(ClickLog.accessed_at))
         .order_by(ClickLog.accessed_at.desc(), ClickLog.id.desc())
@@ -41,10 +41,10 @@ def clicks_csv(workspace_id: int, period: Period, link_id: int | None) -> Iterat
     writer.writerow(HEADER)
     with SessionLocal() as db:
         for rows in db.execute(query.execution_options(yield_per=1000)).partitions():
-            for click, code, original_url, device_name in rows:
+            for click, code, original_url, device_name, browser_name, system_name in rows:
                 details = [
-                    click.country, click.region, click.city, click.source,
-                    click.utm_source, click.utm_medium, click.utm_campaign,
+                    browser_name, system_name, click.country, click.region, click.city, click.source,
+                    click.utm_source, click.utm_medium, click.utm_campaign, click.target_url,
                 ]
                 writer.writerow([
                     click.accessed_at.astimezone(period.tz).strftime("%Y-%m-%d %H:%M:%S"),

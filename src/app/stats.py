@@ -26,6 +26,29 @@ device = case(
     else_="unknown",
 )
 
+# Navegador e sistema, pelo user agent. A ordem importa: o Edge e o Opera também dizem Chrome, e o Chrome diz Safari
+browser = case(
+    (_user_agent.regexp_match("bot|crawl|spider|slurp|preview|headless|facebookexternalhit|whatsapp|curl|wget|python", "i"), "bot"),
+    (_user_agent.regexp_match("instagram", "i"), "instagram"),
+    (_user_agent.regexp_match("fban|fbav", "i"), "facebook"),
+    (_user_agent.regexp_match("edg(e|a|ios)?/", "i"), "edge"),
+    (_user_agent.regexp_match("opr/|opera", "i"), "opera"),
+    (_user_agent.regexp_match("samsungbrowser", "i"), "samsung"),
+    (_user_agent.regexp_match("firefox|fxios", "i"), "firefox"),
+    (_user_agent.regexp_match("chrome|crios|chromium", "i"), "chrome"),
+    (_user_agent.regexp_match("safari", "i"), "safari"),
+    else_=None,
+)
+system = case(
+    (_user_agent.regexp_match("iphone|ipad|ipod", "i"), "ios"),
+    (_user_agent.regexp_match("android", "i"), "android"),
+    (_user_agent.regexp_match("windows", "i"), "windows"),
+    (_user_agent.regexp_match("cros", "i"), "chromeos"),
+    (_user_agent.regexp_match("macintosh|mac os x", "i"), "macos"),
+    (_user_agent.regexp_match("linux|x11", "i"), "linux"),
+    else_=None,
+)
+
 
 class Period(NamedTuple):
     """Dias do primeiro ao último, inclusive, no fuso de quem consulta."""
@@ -85,6 +108,9 @@ def get_stats(db: Session, period: Period, workspace_id: int, link_id: int | Non
             extract("isodow", local_time).cast(Integer).label("weekday"),
             extract("hour", local_time).cast(Integer).label("hour"),
             device.label("device"),
+            browser.label("browser"),
+            system.label("system"),
+            ClickLog.visitor_hash,
             ClickLog.country,
             ClickLog.region,
             ClickLog.city,
@@ -95,7 +121,12 @@ def get_stats(db: Session, period: Period, workspace_id: int, link_id: int | Non
         .where(period.contains(ClickLog.accessed_at), *scope)
         .subquery()
     )
-    per_day = dict(db.execute(select(clicks.c.day, func.count()).group_by(clicks.c.day)).all())
+    per_day = {}
+    visitors_per_day = {}
+    for day, count, visitors in db.execute(
+        select(clicks.c.day, func.count(), func.count(func.distinct(clicks.c.visitor_hash))).group_by(clicks.c.day)
+    ):
+        per_day[day], visitors_per_day[day] = count, visitors
 
     def top(*names: str, limit: int | None = TOP_GROUPS) -> list[dict]:
         """Grupos com mais acessos. Nulo é o grupo sem a informação."""
@@ -109,15 +140,19 @@ def get_stats(db: Session, period: Period, workspace_id: int, link_id: int | Non
         return [dict(row) for row in rows.mappings()]
 
     all_days = [period.first_day + timedelta(days=n) for n in range(days)]
-    by_day = [{"date": day, "clicks": per_day.get(day, 0)} for day in all_days]
+    by_day = [{"date": day, "clicks": per_day.get(day, 0), "visitors": visitors_per_day.get(day, 0)} for day in all_days]
     return {
         "total": total,
         "period_total": sum(day["clicks"] for day in by_day),
+        # O sal muda todo dia: a mesma pessoa em dois dias conta duas vezes
+        "unique_visitors": sum(day["visitors"] for day in by_day),
         "previous_total": previous_total,
         "last_access": last_access,
         "by_day": by_day,
         "by_hour": top("weekday", "hour", limit=None),
         "devices": top("device"),
+        "browsers": top("browser"),
+        "systems": top("system"),
         "countries": top("country"),
         "regions": top("country", "region"),
         "cities": top("country", "region", "city"),

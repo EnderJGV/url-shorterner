@@ -130,3 +130,21 @@ def list_audit(
         for event, name in rows[:limit]
     ]
     return schemas.AuditPage(items=items, next_before=items[-1].id if len(rows) > limit else None)
+
+
+@router.get("/stats/compare", response_model=list[schemas.CompareSeries])
+def compare_links(
+    workspace_id: WorkspaceId,
+    period: PeriodParam,
+    db: Session = Depends(get_db),
+    codes: Annotated[str, Query(description="De 2 a 5 códigos separados por vírgula")] = "",
+):
+    """Acessos por dia de vários links no mesmo período, para comparar."""
+    wanted = list(dict.fromkeys(code.strip() for code in codes.split(",") if code.strip()))
+    if not 2 <= len(wanted) <= 5:
+        raise invalid("Escolha de 2 a 5 links para comparar.")
+    series = []
+    for code in wanted:
+        data = stats.get_stats(db, period, workspace_id, get_link_or_404(code, db, workspace_id).id)
+        series.append(schemas.CompareSeries(code=code, total=data["period_total"], by_day=data["by_day"]))
+    return series

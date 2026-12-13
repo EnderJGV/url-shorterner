@@ -18,7 +18,7 @@ from app.config import settings
 
 logger = logging.getLogger("uvicorn.error")
 
-EVENTS = ("link.created", "link.updated", "link.deleted", "click.created")
+EVENTS = ("link.created", "link.updated", "link.deleted", "click.created", "alert.fired")
 MAX_ATTEMPTS = 8  # espera 30 s, 1 min, 2 min... até umas 2 horas entre tentativas
 MAX_FAILURES = 5  # entregas seguidas que desistiram antes de desativar o webhook
 TIMEOUT = 10

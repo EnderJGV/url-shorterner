@@ -19,7 +19,7 @@ def login(client, email="ana@example.com", password="senha-de-teste"):
 
 def test_register_logs_in_and_hides_the_password(anonymous):
     response = register(anonymous, email="Ana@Example.com", name="  Ana  ")
-    assert (response.status_code, response.json()) == (201, {"name": "Ana", "email": "ana@example.com", "email_verified": False})
+    assert (response.status_code, response.json()) == (201, {"name": "Ana", "email": "ana@example.com", "email_verified": False, "timezone": "America/Sao_Paulo"})
     assert anonymous.get("/api/auth/me").json()["email"] == "ana@example.com"
 
     cookie = response.headers["set-cookie"]

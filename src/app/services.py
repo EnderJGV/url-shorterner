@@ -1,9 +1,12 @@
 """Regras dos links usadas pelo redirecionamento e pelo painel."""
+import hashlib
+import secrets
 from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -89,10 +92,26 @@ def get_all_details(
     return [to_details(link) for link in db.scalars(query)]
 
 
+def _daily_salt(db: Session) -> str:
+    today = datetime.now(timezone.utc).date()
+    db.execute(
+        insert(models.DailySalt).values(day=today, salt=secrets.token_hex(32)).on_conflict_do_nothing(index_elements=["day"])
+    )
+    return db.scalar(select(models.DailySalt.salt).where(models.DailySalt.day == today))
+
+
+def visitor_hash(db: Session, ip: str | None, user_agent: str, link_id: int) -> str | None:
+    if not ip:
+        return None
+    raw = f"{_daily_salt(db)}|{ip}|{user_agent}|{link_id}"
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
 def register_click(link_id: int, ip: str | None, visit: dict[str, str | None], counted: bool = False):
     """Grava o acesso. counted: o total já foi somado por claim_click."""
     with SessionLocal() as db:
-        click = models.ClickLog(link_id=link_id, **visit, **locate(ip)._asdict())
+        visitor = visitor_hash(db, ip, visit.get("user_agent") or "", link_id)
+        click = models.ClickLog(link_id=link_id, visitor_hash=visitor, **visit, **locate(ip)._asdict())
         db.add(click)
         link = db.get(models.Link, link_id)
         if link is not None:

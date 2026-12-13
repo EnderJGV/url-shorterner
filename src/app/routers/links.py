@@ -336,3 +336,32 @@ def delete_tag(tag_id: int, workspace_id: EditableWorkspaceId, db: Session = Dep
     """Tira a tag de todos os links. Os links continuam."""
     db.execute(delete(models.Tag).where(models.Tag.id == _own_tag(tag_id, workspace_id, db).id))
     db.commit()
+
+
+# ---- Alertas ----
+
+
+@router.get("/links/{code}/alerts", response_model=list[schemas.AlertResponse])
+def list_alerts(code: str, workspace_id: WorkspaceId, db: Session = Depends(get_db)):
+    link = get_link_or_404(code, db, workspace_id)
+    return db.scalars(select(models.Alert).where(models.Alert.link_id == link.id).order_by(models.Alert.id)).all()
+
+
+@router.post("/links/{code}/alerts", response_model=schemas.AlertResponse, status_code=status.HTTP_201_CREATED)
+def create_alert(
+    code: str, payload: schemas.AlertCreate, workspace_id: EditableWorkspaceId, user: ApiUser, db: Session = Depends(get_db)
+):
+    """O worker confere a cada 5 minutos. Cada alerta avisa uma única vez."""
+    link = get_link_or_404(code, db, workspace_id)
+    alert = models.Alert(workspace_id=workspace_id, link_id=link.id, created_by=user.id, **payload.model_dump())
+    db.add(alert)
+    db.commit()
+    return alert
+
+
+@router.delete("/alerts/{alert_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_alert(alert_id: int, workspace_id: EditableWorkspaceId, db: Session = Depends(get_db)):
+    deleted = db.execute(delete(models.Alert).where(models.Alert.id == alert_id, models.Alert.workspace_id == workspace_id))
+    if deleted.rowcount == 0:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alerta não encontrado")
+    db.commit()

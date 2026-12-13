@@ -108,6 +108,14 @@ def me(user: CurrentUser):
     return user
 
 
+@router.patch("/me", response_model=schemas.UserResponse)
+def update_me(payload: schemas.AccountUpdate, user: CurrentUser, db: Session = Depends(get_db)):
+    """A interface envia o fuso do navegador, usado no horário do relatório semanal."""
+    user.timezone = payload.timezone
+    db.commit()
+    return user
+
+
 @router.post("/forgot-password", status_code=status.HTTP_204_NO_CONTENT)
 def forgot_password(
     payload: schemas.ForgotPassword,
