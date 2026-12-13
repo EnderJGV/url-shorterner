@@ -69,3 +69,13 @@ def other_client(client):
     other = TestClient(fastapi_app, follow_redirects=False)
     assert register(other, email="bia@example.com", name="Bia").status_code == 201
     return other
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    """E-mails enviados durante o teste, em vez de ir para o SMTP."""
+    from app import mailer
+
+    sent = []
+    monkeypatch.setattr(mailer, "_deliver", sent.append)
+    return sent
