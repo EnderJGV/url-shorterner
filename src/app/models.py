@@ -90,3 +90,14 @@ class ClickLog(Base):
     utm_campaign: Mapped[str | None] = mapped_column(String(100))
 
     link: Mapped["Link"] = relationship(back_populates="clicks")
+
+
+class RateLimit(Base):
+    """Tentativas recentes por chave, como "login:<ip>". UNLOGGED: mais rápida, e perder a contagem numa queda não importa."""
+
+    __tablename__ = "rate_limits"
+    __table_args__ = {"prefixes": ["UNLOGGED"]}
+
+    key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    count: Mapped[int] = mapped_column(Integer)

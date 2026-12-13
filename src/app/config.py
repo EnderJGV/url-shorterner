@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     # false impede novas contas
     allow_signup: bool = True
+    # false desliga o limite de tentativas e de requisições (não use em produção)
+    rate_limit_enabled: bool = True
 
     # Base que informa a região dos acessos (scripts/download_geoip.py)
     geoip_db_path: Path = Path("data/geoip.mmdb")

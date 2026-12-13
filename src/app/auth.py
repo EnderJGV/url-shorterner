@@ -13,9 +13,11 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.models import Membership, User, UserSession
+from app.ratelimit import hit
 
 COOKIE = "session"
 SESSION_DURATION = timedelta(days=30)
+API_LIMIT_PER_MINUTE = 300  # requisições do painel por conta
 
 _hasher = PasswordHasher()
 # Comparado quando o e-mail não existe, para a resposta demorar o mesmo e não revelar quem tem conta
@@ -73,6 +75,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     )
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Entre para continuar.")
+    hit(f"user:{user.id}", API_LIMIT_PER_MINUTE, timedelta(minutes=1))
     return user
 
 
