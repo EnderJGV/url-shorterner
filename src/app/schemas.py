@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 
@@ -10,6 +11,7 @@ from pydantic import (
     HttpUrl,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 
 MAX_URL_LENGTH = 2048  # mesmo tamanho da coluna links.original_url
@@ -75,6 +77,27 @@ class VerifyEmail(BaseModel):
     token: Token
 
 
+TagName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+Tags = Annotated[list[TagName], Field(max_length=20)]
+LinkPassword = Annotated[str, Field(min_length=4, max_length=128)]
+_HOSTNAME = re.compile(r"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+def _hostname(value: str) -> str:
+    value = value.lower().rstrip(".")
+    if not _HOSTNAME.match(value):
+        raise ValueError("Use só o domínio, como go.exemplo.com.")
+    return value
+
+
+Hostname = Annotated[str, StringConstraints(strip_whitespace=True, max_length=253), AfterValidator(_hostname)]
+
+
+def _starts_before_end(starts_at: datetime | None, expires_at: datetime | None) -> None:
+    if starts_at and expires_at and starts_at >= expires_at:
+        raise ValueError("O início precisa ser antes da expiração.")
+
+
 class LinkCreate(BaseModel):
     original_url: OriginalUrl
     custom_alias: str | None = Field(
@@ -82,6 +105,17 @@ class LinkCreate(BaseModel):
     )
     expires_at: FutureDate | None = None
     max_clicks: MaxClicks | None = None
+    tags: Tags = []
+    password: LinkPassword | None = None
+    starts_at: AwareDatetime | None = None
+    fallback_url: OriginalUrl | None = None
+    # Um domínio verificado do espaço. Vazio: o domínio padrão
+    domain: Hostname | None = None
+
+    @model_validator(mode="after")
+    def check_dates(self):
+        _starts_before_end(self.starts_at, self.expires_at)
+        return self
 
     # Exemplo fixo para o Swagger não preencher expires_at com a hora atual
     model_config = {
@@ -107,8 +141,19 @@ class LinkUpdate(BaseModel):
     # Sem None no tipo: estes campos podem faltar, mas não podem ser apagados
     original_url: OriginalUrl = None
     is_active: bool = None
+    tags: Tags = None
     expires_at: FutureDate | None = None
     max_clicks: MaxClicks | None = None
+    # null tira a senha
+    password: LinkPassword | None = None
+    starts_at: AwareDatetime | None = None
+    fallback_url: OriginalUrl | None = None
+    domain: Hostname | None = None
+
+    @model_validator(mode="after")
+    def check_dates(self):
+        _starts_before_end(self.starts_at, self.expires_at)
+        return self
 
     model_config = {
         "extra": "forbid",
@@ -122,14 +167,29 @@ class LinkResponse(BaseModel):
     expires_at: datetime | None
     max_clicks: int | None
     is_active: bool
+    tags: list[str] = []
+    has_password: bool = False
+    starts_at: datetime | None = None
+    fallback_url: str | None = None
+    domain: str | None = None
+    deleted_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+    @classmethod
+    def from_link(cls, link) -> "LinkResponse":
+        return cls(
+            code=link.code, original_url=link.original_url, expires_at=link.expires_at, max_clicks=link.max_clicks,
+            is_active=link.is_active, tags=[tag.name for tag in link.tags], has_password=link.password_hash is not None,
+            starts_at=link.starts_at, fallback_url=link.fallback_url,
+            domain=link.domain.hostname if link.domain else None, deleted_at=link.deleted_at,
+        )
 
 
 class LinkDetails(LinkResponse):
     created_at: datetime
     clicks: int
-    status: Literal["active", "paused", "expired"]
+    status: Literal["active", "paused", "expired", "scheduled"]
 
 
 class DayClicks(BaseModel):
@@ -345,3 +405,59 @@ class DeliveryResponse(BaseModel):
     next_attempt_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class TagResponse(BaseModel):
+    id: int
+    name: str
+    color: str
+    links: int
+
+
+TagColor = Literal["gray", "blue", "green", "yellow", "orange", "red", "purple", "pink"]
+
+
+class TagUpdate(BaseModel):
+    name: TagName | None = None
+    color: TagColor | None = None
+
+
+class BulkLinks(BaseModel):
+    """Cada item tem os campos de POST /api/links. Itens inválidos não impedem os outros."""
+
+    links: list[dict] = Field(min_length=1, max_length=500)
+
+
+class BulkResult(BaseModel):
+    index: int
+    code: str | None = None
+    error: str | None = None
+
+
+class BatchAction(BaseModel):
+    codes: list[str] = Field(min_length=1, max_length=500)
+    action: Literal["pause", "resume", "delete", "restore", "purge", "add_tag", "remove_tag"]
+    tag: TagName | None = None
+
+    @model_validator(mode="after")
+    def tag_for_tag_actions(self):
+        if self.action in ("add_tag", "remove_tag") and not self.tag:
+            raise ValueError("Informe a tag.")
+        return self
+
+
+class BatchResult(BaseModel):
+    updated: int
+
+
+class DomainCreate(BaseModel):
+    hostname: Hostname
+
+
+class DomainResponse(BaseModel):
+    id: int
+    hostname: str
+    verified: bool
+    txt_name: str
+    txt_value: str
+    created_at: datetime

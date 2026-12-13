@@ -1,14 +1,17 @@
 """Espaços: cada um tem os próprios links. Uma conta pode participar de vários."""
 import secrets
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
-from app import mailer, models, schemas, webhooks
+from app import domains, mailer, models, schemas, webhooks
 from app.audit import audit
 from app.auth import API_KEY_PREFIX, CurrentUser, hash_token
+from app.config import settings
 from app.database import get_db
 from app.ratelimit import client_ip, hit
 
@@ -410,3 +413,92 @@ def list_deliveries(workspace_id: int, webhook_id: int, user: CurrentUser, db: S
         .order_by(models.WebhookDelivery.id.desc())
         .limit(20)
     ).all()
+
+
+# ---- Domínios próprios ----
+
+
+def _domain_response(domain: models.Domain) -> schemas.DomainResponse:
+    return schemas.DomainResponse(
+        id=domain.id,
+        hostname=domain.hostname,
+        verified=domain.verified_at is not None,
+        txt_name=domains.txt_name(domain),
+        txt_value=domains.txt_value(domain),
+        created_at=domain.created_at,
+    )
+
+
+def _own_domain(workspace_id: int, domain_id: int, user: models.User, db: Session) -> models.Domain:
+    require_owner(get_own_membership(workspace_id, user, db))
+    domain = db.scalar(
+        select(models.Domain).where(models.Domain.id == domain_id, models.Domain.workspace_id == workspace_id)
+    )
+    if domain is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Domínio não encontrado")
+    return domain
+
+
+@router.get("/{workspace_id}/domains", response_model=list[schemas.DomainResponse])
+def list_domains(workspace_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    """Todos podem ver, para escolher o domínio ao criar um link. Só quem é dono cadastra."""
+    get_own_membership(workspace_id, user, db)
+    found = db.scalars(select(models.Domain).where(models.Domain.workspace_id == workspace_id).order_by(models.Domain.hostname))
+    return [_domain_response(domain) for domain in found]
+
+
+@router.post("/{workspace_id}/domains", response_model=schemas.DomainResponse, status_code=status.HTTP_201_CREATED)
+def add_domain(workspace_id: int, payload: schemas.DomainCreate, request: Request, user: CurrentUser, db: Session = Depends(get_db)):
+    require_owner(get_own_membership(workspace_id, user, db))
+    own = {request.url.hostname, urlsplit(settings.app_base_url).hostname}
+    if payload.hostname in own:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Esse já é o domínio principal do encurtador.")
+    domain = models.Domain(workspace_id=workspace_id, hostname=payload.hostname, verification_token=secrets.token_hex(16))
+    db.add(domain)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Esse domínio já está cadastrado.")
+    audit(db, workspace_id, user, "domain.added", hostname=domain.hostname)
+    db.commit()
+    return _domain_response(domain)
+
+
+@router.post("/{workspace_id}/domains/{domain_id}/verify", response_model=schemas.DomainResponse)
+def verify_domain(workspace_id: int, domain_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    """Confere o registro TXT agora. O worker também confere sozinho a cada 10 minutos."""
+    domain = _own_domain(workspace_id, domain_id, user, db)
+    if domain.verified_at is None:
+        if not domains.has_txt_record(domain):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="O registro TXT ainda não apareceu. Depois de criá-lo, o DNS pode levar alguns minutos.",
+            )
+        domain.verified_at = datetime.now(timezone.utc)
+        audit(db, workspace_id, user, "domain.verified", hostname=domain.hostname)
+        db.commit()
+    return _domain_response(domain)
+
+
+@router.delete("/{workspace_id}/domains/{domain_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_domain(workspace_id: int, domain_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    """Os links do domínio continuam, no domínio principal."""
+    domain = _own_domain(workspace_id, domain_id, user, db)
+    audit(db, workspace_id, user, "domain.removed", hostname=domain.hostname)
+    db.delete(domain)
+    db.commit()
+
+
+domains_router = APIRouter(prefix="/api/domains", tags=["Espaços"])
+
+
+@domains_router.get("/allowed", include_in_schema=False)
+def domain_allowed(domain: str, db: Session = Depends(get_db)):
+    """Consultada pelo Caddy antes de emitir um certificado: só para domínios verificados."""
+    found = db.scalar(
+        select(models.Domain).where(models.Domain.hostname == domain.lower(), models.Domain.verified_at.is_not(None))
+    )
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Domínio não verificado")
+    return {"ok": True}

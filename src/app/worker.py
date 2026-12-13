@@ -21,6 +21,7 @@ logger = logging.getLogger("worker")
 # Número qualquer, só para identificar a trava das tarefas periódicas
 PERIODIC_LOCK = 7_203_116
 KEEP_DELIVERIES = timedelta(days=30)
+TRASH_DAYS = timedelta(days=30)
 
 
 def cleanup(db: Session) -> None:
@@ -48,10 +49,36 @@ def pause_unsafe_links(db: Session) -> None:
     db.commit()
 
 
+def verify_domains(db: Session) -> None:
+    """Confere o TXT dos domínios ainda não verificados, cadastrados nos últimos 7 dias."""
+    from sqlalchemy import select
+
+    from app.domains import has_txt_record
+
+    week_ago = datetime.now(timezone.utc) - timedelta(days=7)
+    pending = db.scalars(
+        select(models.Domain).where(models.Domain.verified_at.is_(None), models.Domain.created_at > week_ago)
+    )
+    for domain in pending:
+        if has_txt_record(domain):
+            domain.verified_at = datetime.now(timezone.utc)
+            logger.info("Domínio %s verificado", domain.hostname)
+    db.commit()
+
+
+def purge_trash(db: Session) -> None:
+    """Apaga de vez os links que estão há mais de 30 dias na lixeira, com os acessos."""
+    limit = datetime.now(timezone.utc) - TRASH_DAYS
+    db.execute(delete(models.Link).where(models.Link.deleted_at < limit))
+    db.commit()
+
+
 # (intervalo, tarefa). Tarefas de outras etapas entram aqui
 PERIODIC: list[tuple[timedelta, Callable[[Session], None]]] = [
     (timedelta(hours=1), cleanup),
     (timedelta(days=1), pause_unsafe_links),
+    (timedelta(minutes=10), verify_domains),
+    (timedelta(hours=6), purge_trash),
 ]
 
 

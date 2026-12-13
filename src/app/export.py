@@ -28,7 +28,7 @@ def clicks_csv(workspace_id: int, period: Period, link_id: int | None) -> Iterat
     query = (
         select(ClickLog, Link.code, Link.original_url, device)
         .join(Link, ClickLog.link_id == Link.id)
-        .where(Link.workspace_id == workspace_id, period.contains(ClickLog.accessed_at))
+        .where(Link.workspace_id == workspace_id, Link.deleted_at.is_(None), period.contains(ClickLog.accessed_at))
         .order_by(ClickLog.accessed_at.desc(), ClickLog.id.desc())
     )
     if link_id is not None:

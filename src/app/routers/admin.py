@@ -17,7 +17,7 @@ from app.auth import ApiUser, EditableWorkspaceId, WorkspaceId
 from app.database import get_db
 from app.export import clicks_csv
 from app.safety import check_destination
-from app.services import get_all_details, get_link_or_404, to_details
+from app.services import get_all_details, get_link_or_404
 
 router = APIRouter(prefix="/api", tags=["Painel"])
 
@@ -62,87 +62,6 @@ def get_period(
 
 
 PeriodParam = Annotated[stats.Period, Depends(get_period)]
-
-
-@router.post("/links", response_model=schemas.LinkResponse, status_code=status.HTTP_201_CREATED)
-def create_link(
-    payload: schemas.LinkCreate,
-    request: Request,
-    workspace_id: EditableWorkspaceId,
-    user: ApiUser,
-    db: Session = Depends(get_db),
-):
-    check_destination(str(payload.original_url), request)
-    link = models.Link(
-        workspace_id=workspace_id,
-        code=payload.custom_alias or utils.generate_short_code(),
-        original_url=str(payload.original_url),
-        expires_at=payload.expires_at,
-        max_clicks=payload.max_clicks,
-    )
-    db.add(link)
-    audit(db, workspace_id, user, "link.created", link.code, original_url=link.original_url)
-    emit(db, workspace_id, "link.created", link_payload(link))
-    try:
-        db.commit()
-    except IntegrityError:
-        # O índice único de links.code evita duplicatas mesmo com requisições simultâneas
-        db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Código já está em uso")
-
-    db.refresh(link)
-    return link
-
-
-@router.get("/links", response_model=list[schemas.LinkDetails])
-def list_links(workspace_id: WorkspaceId, db: Session = Depends(get_db)):
-    """Lista todos os seus links, do mais novo para o mais antigo."""
-    return get_all_details(db, workspace_id)
-
-
-@router.get("/links/{code}", response_model=schemas.LinkDetails)
-def get_link(code: str, workspace_id: WorkspaceId, db: Session = Depends(get_db)):
-    """Mostra o estado do link sem contar como acesso."""
-    link = get_link_or_404(code, db, workspace_id)
-    return to_details(link)
-
-
-@router.patch("/links/{code}", response_model=schemas.LinkDetails)
-def update_link(
-    code: str,
-    payload: schemas.LinkUpdate,
-    request: Request,
-    workspace_id: EditableWorkspaceId,
-    user: ApiUser,
-    db: Session = Depends(get_db),
-):
-    """Altera só os campos enviados. Com `is_active: false`, o link fica pausado."""
-    link = get_link_or_404(code, db, workspace_id)
-    changes = payload.model_dump(exclude_unset=True)
-    if "original_url" in changes:
-        changes["original_url"] = str(changes["original_url"])
-        check_destination(changes["original_url"], request)
-    changed = {field: value for field, value in changes.items() if getattr(link, field) != value}
-    for field, value in changed.items():
-        setattr(link, field, value)
-    if set(changed) == {"is_active"}:
-        audit(db, workspace_id, user, "link.resumed" if link.is_active else "link.paused", link.code)
-    elif changed:
-        audit(db, workspace_id, user, "link.updated", link.code, **changed)
-    if changed:
-        emit(db, workspace_id, "link.updated", {**link_payload(link), "changed": sorted(changed)})
-    db.commit()
-    return to_details(link)
-
-
-@router.delete("/links/{code}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_link(code: str, workspace_id: EditableWorkspaceId, user: ApiUser, db: Session = Depends(get_db)):
-    """Exclui o link e todos os acessos dele. Não dá para desfazer."""
-    link = get_link_or_404(code, db, workspace_id)
-    audit(db, workspace_id, user, "link.deleted", link.code, original_url=link.original_url)
-    emit(db, workspace_id, "link.deleted", link_payload(link))
-    db.delete(link)
-    db.commit()
 
 
 @router.get("/links/{code}/stats", response_model=schemas.Stats)

@@ -144,8 +144,11 @@ def test_deletes_link_and_its_clicks_only(client):
     create(client, custom_alias="manter")
     client.get("/apagar")
     client.get("/manter")
-    assert client.delete("/api/links/apagar").status_code == 204
+    assert client.delete("/api/links/apagar").status_code == 204  # vai para a lixeira
     assert client.get("/apagar").status_code == 404
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(models.ClickLog)) == 2
+    assert client.delete("/api/links/apagar", params={"permanent": True}).status_code == 204
     assert client.get("/api/links/manter").json()["clicks"] == 1
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(models.ClickLog)) == 1
