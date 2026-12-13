@@ -45,6 +45,7 @@ if settings.cors_origin_list:
 app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(workspaces.router)
+app.include_router(workspaces.invites_router)
 
 
 @app.get("/api/health", tags=["Saúde"])

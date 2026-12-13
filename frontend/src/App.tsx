@@ -5,12 +5,14 @@ import { QueryView } from './components/QueryView'
 import { Toaster } from './components/Toaster'
 import { VerifyEmailBanner } from './components/VerifyEmailBanner'
 import { useUser } from './hooks/useAuth'
-import { useHashRoute, useTokenRoute } from './hooks/useHashRoute'
+import { routes, useHashRoute, useTokenRoute } from './hooks/useHashRoute'
+import { takePendingInvite } from './pendingInvite'
 import { AuthPage } from './pages/AuthPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { EmailLinkPage } from './pages/EmailLinkPage'
 import { LinkPage } from './pages/LinkPage'
 import { LinksPage } from './pages/LinksPage'
+import { TeamPage } from './pages/TeamPage'
 import { useWorkspaceId } from './workspace'
 
 export function App() {
@@ -33,6 +35,12 @@ function Admin({ user }: { user: User }) {
   // Trocar de espaço monta as páginas de novo, com os dados do novo espaço
   const workspace = useWorkspaceId()
 
+  // Entrou depois de abrir um convite: volta para ele
+  useEffect(() => {
+    const invite = takePendingInvite()
+    if (invite) window.location.hash = routes.invite(invite)
+  }, [])
+
   // Trocar o hash não muda a rolagem: a nova tela abriria no meio
   useEffect(() => {
     // Com chaves: navegadores novos devolvem uma Promise, que o React recusa
@@ -48,6 +56,7 @@ function Admin({ user }: { user: User }) {
           {route.page === 'dashboard' && <DashboardPage name={user.name} />}
           {route.page === 'links' && <LinksPage creating={route.creating} />}
           {code && <LinkPage key={code} code={code} />}
+          {route.page === 'team' && <TeamPage user={user} />}
         </div>
       </main>
       <Toaster />

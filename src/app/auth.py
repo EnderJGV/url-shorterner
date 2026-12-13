@@ -136,3 +136,17 @@ def get_workspace_id(membership: CurrentMembership) -> int:
 
 
 WorkspaceId = Annotated[int, Depends(get_workspace_id)]
+
+ROLES = ("owner", "editor", "viewer")
+
+
+def get_editable_workspace_id(membership: CurrentMembership) -> int:
+    """Para criar, editar ou excluir links: quem tem o papel de leitor só vê."""
+    if membership.role == "viewer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Seu papel neste espaço só permite ver os links."
+        )
+    return membership.workspace_id
+
+
+EditableWorkspaceId = Annotated[int, Depends(get_editable_workspace_id)]

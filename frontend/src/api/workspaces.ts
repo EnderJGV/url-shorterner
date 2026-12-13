@@ -21,3 +21,42 @@ export const getWorkspaces = (signal?: AbortSignal) => request<Workspace[]>('/ap
 export const createWorkspace = (name: string) => send<Workspace>('', 'POST', { name })
 export const renameWorkspace = (id: number, name: string) => send<Workspace>(`/${id}`, 'PATCH', { name })
 export const deleteWorkspace = (id: number) => send<void>(`/${id}`, 'DELETE')
+
+export interface Member {
+  user_id: number
+  name: string
+  email: string
+  role: Role
+}
+
+export interface Invite {
+  id: number
+  email: string
+  role: Role
+  expires_at: string
+}
+
+export interface InvitePreview {
+  workspace: string
+  invited_by: string | null
+  email: string
+  role: Role
+}
+
+export const getTeam = (id: number, signal?: AbortSignal) =>
+  request<{ members: Member[]; invites: Invite[] }>(`/api/workspaces/${id}/members`, { signal })
+export const inviteMember = (id: number, email: string, role: Role) =>
+  send<Invite>(`/${id}/invites`, 'POST', { email, role })
+export const revokeInvite = (id: number, inviteId: number) => send<void>(`/${id}/invites/${inviteId}`, 'DELETE')
+export const changeRole = (id: number, userId: number, role: Role) =>
+  send<Member>(`/${id}/members/${userId}`, 'PATCH', { role })
+export const removeMember = (id: number, userId: number) => send<void>(`/${id}/members/${userId}`, 'DELETE')
+
+export const previewInvite = (token: string, signal?: AbortSignal) =>
+  request<InvitePreview>(`/api/invites/${encodeURIComponent(token)}`, { signal })
+export const acceptInvite = (token: string) =>
+  request<Workspace>('/api/invites/accept', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  })

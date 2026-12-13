@@ -42,6 +42,7 @@
   quem esquece a senha recebe um link para criar outra.
 - **Espaços:** separe links por projeto, cliente ou equipe. Cada espaço tem os próprios links e acessos, e a troca
   fica no menu lateral.
+- **Equipes:** convide pessoas por e-mail para um espaço, como dono, editor (cria e edita links) ou leitor (só vê).
 - **Dashboard:** acessos por dia, horários de pico, links mais acessados, região com a bandeira de cada país, origem,
   campanha e aparelhos, com comparação ao período anterior.
 - **Período flexível:** atalhos de 7, 30 e 90 dias ou datas escolhidas, no dashboard, nos dados de cada link e na
@@ -230,6 +231,13 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `POST` | `/api/workspaces` | Cria um espaço |
 | `PATCH` | `/api/workspaces/{id}` | Renomeia o espaço (só quem é dono) |
 | `DELETE` | `/api/workspaces/{id}` | Exclui o espaço, com os links e acessos (só quem é dono) |
+| `GET` | `/api/workspaces/{id}/members` | Pessoas do espaço e convites pendentes |
+| `POST` | `/api/workspaces/{id}/invites` | Convida por e-mail, como `owner`, `editor` ou `viewer` (só quem é dono) |
+| `DELETE` | `/api/workspaces/{id}/invites/{invite_id}` | Cancela um convite |
+| `PATCH` | `/api/workspaces/{id}/members/{user_id}` | Troca o papel de alguém. O espaço sempre mantém um dono |
+| `DELETE` | `/api/workspaces/{id}/members/{user_id}` | Remove alguém, ou sai do espaço se for você |
+| `GET` | `/api/invites/{token}` | Mostra o convite (espaço, quem convidou e o papel). Não exige login |
+| `POST` | `/api/invites/accept` | Aceita o convite. Exige estar conectado com o e-mail convidado |
 | `POST` | `/api/links` | Cria um link curto |
 | `GET` | `/api/links` | Lista os seus links, do mais novo para o mais antigo |
 | `GET` | `/api/links/{code}` | Mostra o status e os cliques, sem contar como acesso |
@@ -363,6 +371,7 @@ Abra <http://127.0.0.1:8000/meu-link> no navegador. A API responde com `307 Temp
 | Status | Motivo |
 |---|---|
 | `401 Unauthorized` | Falta entrar, ou o e-mail ou a senha estão errados |
+| `403 Forbidden` | O espaço não é seu, ou o seu papel não permite a ação (leitores só veem) |
 | `404 Not Found` | O código não existe ou é de outra conta |
 | `409 Conflict` | O código ou o e-mail já está em uso |
 | `410 Gone` | O link está pausado ou expirou por data ou cliques |

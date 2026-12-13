@@ -8,12 +8,15 @@ import { LinkList } from '../components/LinkList'
 import { LinkResult } from '../components/LinkResult'
 import { QueryView } from '../components/QueryView'
 import { StatusFilter, type StatusFilterValue } from '../components/StatusFilter'
+import { useCanEdit } from '../components/WorkspaceSwitcher'
 import { routes } from '../hooks/useHashRoute'
 import { useRefreshLinks } from '../hooks/useRefreshLinks'
 
 type Sort = 'recent' | 'clicks'
 
-export function LinksPage({ creating }: { creating: boolean }) {
+export function LinksPage({ creating: requested }: { creating: boolean }) {
+  const canEdit = useCanEdit()
+  const creating = requested && canEdit
   const refresh = useRefreshLinks()
   const links = useQuery({
     queryKey: ['links'],
@@ -53,7 +56,7 @@ export function LinksPage({ creating }: { creating: boolean }) {
           </a>
         ) : (
           // No computador, o menu já tem este botão
-          <a href={routes.newLink} className="btn-primary h-10 text-sm md:hidden">
+          canEdit && <a href={routes.newLink} className="btn-primary h-10 text-sm md:hidden">
             <Plus size={16} aria-hidden />
             Novo link
           </a>
@@ -75,7 +78,7 @@ export function LinksPage({ creating }: { creating: boolean }) {
                 icon={Link2}
                 title="Nenhum link cadastrado"
                 action={
-                  !creating && (
+                  !creating && canEdit && (
                     <a href={routes.newLink} className="btn-primary h-10 text-sm">
                       Criar o primeiro
                     </a>

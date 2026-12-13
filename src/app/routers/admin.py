@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models, schemas, stats, utils
-from app.auth import WorkspaceId
+from app.auth import EditableWorkspaceId, WorkspaceId
 from app.database import get_db
 from app.export import clicks_csv
 from app.safety import check_destination
@@ -63,7 +63,7 @@ PeriodParam = Annotated[stats.Period, Depends(get_period)]
 
 @router.post("/links", response_model=schemas.LinkResponse, status_code=status.HTTP_201_CREATED)
 def create_link(
-    payload: schemas.LinkCreate, request: Request, workspace_id: WorkspaceId, db: Session = Depends(get_db)
+    payload: schemas.LinkCreate, request: Request, workspace_id: EditableWorkspaceId, db: Session = Depends(get_db)
 ):
     check_destination(str(payload.original_url), request)
     link = models.Link(
@@ -103,7 +103,7 @@ def update_link(
     code: str,
     payload: schemas.LinkUpdate,
     request: Request,
-    workspace_id: WorkspaceId,
+    workspace_id: EditableWorkspaceId,
     db: Session = Depends(get_db),
 ):
     """Altera só os campos enviados. Com `is_active: false`, o link fica pausado."""
@@ -119,7 +119,7 @@ def update_link(
 
 
 @router.delete("/links/{code}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_link(code: str, workspace_id: WorkspaceId, db: Session = Depends(get_db)):
+def delete_link(code: str, workspace_id: EditableWorkspaceId, db: Session = Depends(get_db)):
     """Exclui o link e todos os acessos dele. Não dá para desfazer."""
     db.delete(get_link_or_404(code, db, workspace_id))
     db.commit()

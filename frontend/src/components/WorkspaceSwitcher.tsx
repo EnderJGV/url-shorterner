@@ -22,6 +22,11 @@ export function useCurrentWorkspace(): Workspace | undefined {
 
 const ITEM = 'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-white/10'
 
+/** Leitores só veem: os botões de criar, editar e excluir somem. */
+export function useCanEdit() {
+  return useCurrentWorkspace()?.role !== 'viewer'
+}
+
 /** Menu para trocar de espaço, criar um novo e abrir as configurações do atual. */
 export function WorkspaceSwitcher() {
   const queryClient = useQueryClient()

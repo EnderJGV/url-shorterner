@@ -81,7 +81,7 @@ def test_every_admin_route_requires_login(anonymous):
     """Percorre as rotas de verdade, para uma nova não ficar aberta por descuido."""
     public = {
         "/api/auth/register", "/api/auth/login", "/api/auth/logout", "/api/health",
-        "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/verify-email",
+        "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/verify-email", "/api/invites/{token}",
     }
     checked = 0
     for path, methods in anonymous.get("/openapi.json").json()["paths"].items():

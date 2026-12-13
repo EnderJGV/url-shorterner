@@ -6,6 +6,7 @@ import { useRefreshLinks } from '../hooks/useRefreshLinks'
 import { DeleteLinkDialog } from './DeleteLinkDialog'
 import { EditLinkDialog } from './EditLinkDialog'
 import { toast } from './Toaster'
+import { useCanEdit } from './WorkspaceSwitcher'
 
 interface Props {
   link: LinkDetails
@@ -17,12 +18,15 @@ interface Props {
 export function LinkActions({ link, iconOnly = false, onDeleted }: Props) {
   const [open, setOpen] = useState<'edit' | 'delete' | null>(null)
   const refresh = useRefreshLinks()
+  const canEdit = useCanEdit()
   const toggle = useMutation({
     mutationFn: () => updateLink(link.code, { is_active: !link.is_active }),
     networkMode: 'always',
     onSuccess: ({ code, is_active }) => toast(`/${code} foi ${is_active ? 'reativado' : 'pausado'}`),
     onSettled: refresh,
   })
+
+  if (!canEdit) return null
 
   const action = (label: string, Icon: LucideIcon, onClick: () => void, disabled = false) => (
     <button

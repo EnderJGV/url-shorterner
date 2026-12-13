@@ -213,6 +213,50 @@ class WorkspaceUpdate(BaseModel):
     name: WorkspaceName
 
 
+Role = Literal["owner", "editor", "viewer"]
+
+
+class MemberResponse(BaseModel):
+    user_id: int
+    name: str
+    email: str
+    role: Role
+
+
+class InviteCreate(BaseModel):
+    email: Email
+    role: Role = "editor"
+
+
+class InviteResponse(BaseModel):
+    id: int
+    email: str
+    role: Role
+    expires_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class TeamResponse(BaseModel):
+    members: list[MemberResponse]
+    invites: list[InviteResponse]
+
+
+class RoleUpdate(BaseModel):
+    role: Role
+
+
+class InvitePreview(BaseModel):
+    workspace: str
+    invited_by: str | None
+    email: str
+    role: Role
+
+
+class InviteAccept(BaseModel):
+    token: Token
+
+
 class WorkspaceResponse(BaseModel):
     id: int
     name: str

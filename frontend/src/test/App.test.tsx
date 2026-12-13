@@ -68,9 +68,9 @@ const ana = { name: 'Ana', email: 'ana@exemplo.com', email_verified: true }
 const unauthorized = () => json(401, { detail: 'Entre para continuar.' })
 const notFound = () => json(404, { detail: 'Link não encontrado' })
 
-type Handler = () => Response | Promise<Response>
+type Handler = (url?: string, init?: RequestInit) => Response | Promise<Response>
 
-function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post' | 'patch' | 'delete' | 'me' | 'login' | 'register' | 'logout' | 'forgot-password' | 'reset-password' | 'verify-email' | 'resend-verification' | 'workspaces', Handler>> = {}) {
+function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post' | 'patch' | 'delete' | 'me' | 'login' | 'register' | 'logout' | 'forgot-password' | 'reset-password' | 'verify-email' | 'resend-verification' | 'workspaces' | 'team', Handler>> = {}) {
   window.location.hash = hash
   const api = {
     overview: () => json(200, overview),
@@ -89,12 +89,14 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
     'verify-email': () => json(200, ana),
     'resend-verification': () => new Response(null, { status: 204 }),
     workspaces: () => json(200, [{ id: 1, name: 'Ana', role: 'owner', members: 1, links: 2 }]),
+    team: () => json(200, { members: [{ user_id: 1, name: 'Ana', email: 'ana@exemplo.com', role: 'owner' }], invites: [] }),
     ...handlers,
   }
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const auth = /^\/api\/auth\/(me|login|register|logout|forgot-password|reset-password|verify-email|resend-verification)$/.exec(url)?.[1] as 'me' | undefined
     if (auth) return api[auth]()
     if (url === '/api/workspaces') return api.workspaces()
+    if (url.startsWith('/api/workspaces/') || url.startsWith('/api/invites/')) return api.team(url, init)
     if (init?.method === 'POST') return api.post()
     if (init?.method === 'PATCH') return api.patch()
     if (init?.method === 'DELETE') return api.delete()
@@ -686,5 +688,66 @@ describe('Espaços', () => {
     setup('#/', { workspaces: () => json(200, spaces) })
     expect(await screen.findByRole('button', { name: /Espaço\s*Ana/ })).toBeInTheDocument()
     await vi.waitFor(() => expect(localStorage.getItem('workspace')).toBeNull())
+  })
+})
+
+describe('Equipe e papéis', () => {
+  const viewerSpace = () => json(200, [{ id: 1, name: 'Loja', role: 'viewer', members: 2, links: 2 }])
+
+  it('esconde criar, editar e excluir de quem só pode ver', async () => {
+    setup('#/links', { workspaces: viewerSpace })
+    expect((await screen.findAllByText(/promo/)).length).toBeGreaterThan(0)
+    await screen.findByRole('button', { name: /Espaço\s*Loja/ })
+    expect(screen.queryByRole('link', { name: 'Novo link' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Editar promo/ })).not.toBeInTheDocument()
+  })
+
+  it('convida uma pessoa pelo e-mail', async () => {
+    const calls: { url: string; body: unknown }[] = []
+    const { user } = setup('#/equipe', {
+      team: (url, init) => {
+        if (init?.method === 'POST') {
+          calls.push({ url: url!, body: JSON.parse(init.body as string) })
+          return json(201, { id: 3, email: 'bia@exemplo.com', role: 'viewer', expires_at: '2026-12-20T00:00:00Z' })
+        }
+        return json(200, { members: [{ user_id: 1, name: 'Ana', email: 'ana@exemplo.com', role: 'owner' }], invites: [] })
+      },
+    })
+    await user.type(await screen.findByLabelText('E-mail'), 'bia@exemplo.com')
+    await user.selectOptions(screen.getByLabelText('Papel'), 'viewer')
+    await user.click(screen.getByRole('button', { name: 'Enviar convite' }))
+    expect(await screen.findByText('Convite enviado para bia@exemplo.com.')).toBeInTheDocument()
+    expect(calls).toEqual([{ url: '/api/workspaces/1/invites', body: { email: 'bia@exemplo.com', role: 'viewer' } }])
+  })
+
+  it('aceita um convite e entra no espaço', async () => {
+    localStorage.clear()
+    const { user } = setup('#/convite/token-de-teste-1234567890', {
+      workspaces: () =>
+        json(200, [
+          { id: 1, name: 'Ana', role: 'owner', members: 1, links: 2 },
+          { id: 9, name: 'Loja', role: 'editor', members: 2, links: 0 },
+        ]),
+      team: (url) =>
+        url === '/api/invites/accept'
+          ? json(200, { id: 9, name: 'Loja', role: 'editor', members: 2, links: 0 })
+          : json(200, { workspace: 'Loja', invited_by: 'Bia', email: 'ana@exemplo.com', role: 'editor' }),
+    })
+    expect(await screen.findByRole('heading', { name: 'Convite para Loja' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Aceitar convite' }))
+    await vi.waitFor(() => expect(localStorage.getItem('workspace')).toBe('9'))
+    expect(window.location.hash).toBe('#/')
+    localStorage.clear()
+  })
+
+  it('guarda o convite para depois de entrar', async () => {
+    const { user } = setup('#/convite/token-de-teste-1234567890', {
+      me: unauthorized,
+      team: () => json(200, { workspace: 'Loja', invited_by: 'Bia', email: 'ana@exemplo.com', role: 'editor' }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Entrar ou criar conta' }))
+    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
+    expect(sessionStorage.getItem('pending-invite')).toBe('token-de-teste-1234567890')
+    sessionStorage.clear()
   })
 })

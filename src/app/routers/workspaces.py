@@ -1,11 +1,15 @@
 """Espaços: cada um tem os próprios links. Uma conta pode participar de vários."""
-from fastapi import APIRouter, Depends, HTTPException, status
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, aliased
 
-from app import models, schemas
-from app.auth import CurrentUser
+from app import mailer, models, schemas
+from app.auth import CurrentUser, hash_token
 from app.database import get_db
+from app.ratelimit import client_ip, hit
 
 router = APIRouter(prefix="/api/workspaces", tags=["Espaços"])
 
@@ -81,3 +85,162 @@ def delete_workspace(workspace_id: int, user: CurrentUser, db: Session = Depends
     db.execute(delete(models.Link).where(models.Link.workspace_id == workspace_id))
     db.execute(delete(models.Workspace).where(models.Workspace.id == workspace_id))
     db.commit()
+
+
+# ---- Equipe ----
+
+INVITE_DURATION = timedelta(days=7)
+INVITE_LIMIT = 20  # convites por hora, por conta
+
+
+def _owners(db: Session, workspace_id: int) -> int:
+    return db.scalar(
+        select(func.count()).where(models.Membership.workspace_id == workspace_id, models.Membership.role == "owner")
+    )
+
+
+@router.get("/{workspace_id}/members", response_model=schemas.TeamResponse)
+def list_team(workspace_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    """Quem participa do espaço e os convites ainda não aceitos."""
+    get_own_membership(workspace_id, user, db)
+    members = db.execute(
+        select(models.User, models.Membership.role)
+        .join(models.Membership)
+        .where(models.Membership.workspace_id == workspace_id)
+        .order_by(models.User.name, models.User.id)
+    )
+    invites = db.scalars(
+        select(models.Invite)
+        .where(models.Invite.workspace_id == workspace_id, models.Invite.expires_at > datetime.now(timezone.utc))
+        .order_by(models.Invite.created_at)
+    )
+    return schemas.TeamResponse(
+        members=[
+            schemas.MemberResponse(user_id=member.id, name=member.name, email=member.email, role=role)
+            for member, role in members
+        ],
+        invites=[schemas.InviteResponse.model_validate(invite) for invite in invites],
+    )
+
+
+@router.post("/{workspace_id}/invites", response_model=schemas.InviteResponse, status_code=status.HTTP_201_CREATED)
+def invite(
+    workspace_id: int,
+    payload: schemas.InviteCreate,
+    user: CurrentUser,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Envia o convite por e-mail. Convidar de novo o mesmo e-mail troca o convite anterior."""
+    require_owner(get_own_membership(workspace_id, user, db))
+    hit(f"invite:{user.id}", INVITE_LIMIT, timedelta(hours=1))
+    already = db.scalar(
+        select(models.Membership)
+        .join(models.User)
+        .where(models.Membership.workspace_id == workspace_id, models.User.email == payload.email)
+    )
+    if already:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Essa pessoa já participa do espaço.")
+    db.execute(
+        delete(models.Invite).where(models.Invite.workspace_id == workspace_id, models.Invite.email == payload.email)
+    )
+    token = secrets.token_urlsafe(32)
+    created = models.Invite(
+        token_hash=hash_token(token),
+        workspace_id=workspace_id,
+        email=payload.email,
+        role=payload.role,
+        invited_by=user.id,
+        expires_at=datetime.now(timezone.utc) + INVITE_DURATION,
+    )
+    db.add(created)
+    db.commit()
+    workspace = db.get(models.Workspace, workspace_id)
+    background_tasks.add_task(mailer.send_invite, payload.email, user.name, workspace.name, token)
+    return created
+
+
+@router.delete("/{workspace_id}/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_invite(workspace_id: int, invite_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    require_owner(get_own_membership(workspace_id, user, db))
+    db.execute(
+        delete(models.Invite).where(models.Invite.id == invite_id, models.Invite.workspace_id == workspace_id)
+    )
+    db.commit()
+
+
+@router.patch("/{workspace_id}/members/{user_id}", response_model=schemas.MemberResponse)
+def change_role(
+    workspace_id: int, user_id: int, payload: schemas.RoleUpdate, user: CurrentUser, db: Session = Depends(get_db)
+):
+    require_owner(get_own_membership(workspace_id, user, db))
+    member = db.get(models.Membership, (workspace_id, user_id))
+    if member is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Essa pessoa não participa do espaço.")
+    if member.role == "owner" and payload.role != "owner" and _owners(db, workspace_id) == 1:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="O espaço precisa de pelo menos um dono.")
+    member.role = payload.role
+    db.commit()
+    person = db.get(models.User, user_id)
+    return schemas.MemberResponse(user_id=person.id, name=person.name, email=person.email, role=member.role)
+
+
+@router.delete("/{workspace_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_member(workspace_id: int, user_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    """Quem é dono remove outras pessoas. Qualquer pessoa pode sair do espaço, removendo a si mesma."""
+    own = get_own_membership(workspace_id, user, db)
+    if user_id != user.id:
+        require_owner(own)
+    member = db.get(models.Membership, (workspace_id, user_id))
+    if member is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Essa pessoa não participa do espaço.")
+    if member.role == "owner" and _owners(db, workspace_id) == 1:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="O espaço precisa de pelo menos um dono.")
+    if db.scalar(select(func.count()).where(models.Membership.user_id == user_id)) == 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Este é o único espaço dessa conta. Crie outro antes de sair."
+        )
+    db.delete(member)
+    db.commit()
+
+
+invites_router = APIRouter(prefix="/api/invites", tags=["Espaços"])
+
+
+def _find_invite(token: str, db: Session) -> models.Invite:
+    found = db.scalar(select(models.Invite).where(models.Invite.token_hash == hash_token(token)))
+    if found is None or found.expires_at <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Este convite é inválido ou já expirou.")
+    return found
+
+
+@invites_router.get("/{token}", response_model=schemas.InvitePreview)
+def preview_invite(token: str, request: Request, db: Session = Depends(get_db)):
+    """Para a página do convite mostrar o espaço antes de entrar. Não exige login."""
+    hit(f"token-ip:{client_ip(request)}", 20, timedelta(minutes=15))
+    found = _find_invite(token, db)
+    inviter = db.get(models.User, found.invited_by) if found.invited_by else None
+    return schemas.InvitePreview(
+        workspace=db.get(models.Workspace, found.workspace_id).name,
+        invited_by=inviter.name if inviter else None,
+        email=found.email,
+        role=found.role,
+    )
+
+
+@invites_router.post("/accept", response_model=schemas.WorkspaceResponse)
+def accept_invite(payload: schemas.InviteAccept, user: CurrentUser, db: Session = Depends(get_db)):
+    found = _find_invite(payload.token, db)
+    if found.email != user.email:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Este convite é para {found.email}. Entre com essa conta para aceitar.",
+        )
+    if db.get(models.Membership, (found.workspace_id, user.id)) is None:
+        db.add(models.Membership(workspace_id=found.workspace_id, user_id=user.id, role=found.role))
+    # O e-mail chegou: está confirmado
+    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)
+    workspace_id = found.workspace_id
+    db.delete(found)
+    db.commit()
+    return _summaries(db, user, workspace_id)[0]
