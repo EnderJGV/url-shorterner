@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,10 +23,19 @@ def get_link_or_404(code: str, db: Session, workspace_id: int | None = None) -> 
     return link
 
 
-def count_clicks(link: models.Link, db: Session) -> int:
-    return db.scalar(
-        select(func.count()).select_from(models.ClickLog).where(models.ClickLog.link_id == link.id)
+def claim_click(link: models.Link, db: Session) -> bool:
+    """Reserva um dos cliques de um link com max_clicks. Falso se já acabaram.
+
+    Uma única instrução: com muitos acessos ao mesmo tempo, o limite nunca passa.
+    """
+    claimed = db.scalar(
+        update(models.Link)
+        .where(models.Link.id == link.id, models.Link.click_count < models.Link.max_clicks)
+        .values(click_count=models.Link.click_count + 1)
+        .returning(models.Link.id)
     )
+    db.commit()
+    return claimed is not None
 
 
 def link_status(link: models.Link, clicks: int) -> Literal["active", "paused", "expired"]:
@@ -39,30 +48,33 @@ def link_status(link: models.Link, clicks: int) -> Literal["active", "paused", "
     return "active"
 
 
-def to_details(link: models.Link, clicks: int) -> schemas.LinkDetails:
+def to_details(link: models.Link) -> schemas.LinkDetails:
     return schemas.LinkDetails(
         **schemas.LinkResponse.model_validate(link).model_dump(),
         created_at=link.created_at,
-        clicks=clicks,
-        status=link_status(link, clicks),
+        clicks=link.click_count,
+        status=link_status(link, link.click_count),
     )
 
 
 def get_all_details(db: Session, workspace_id: int) -> list[schemas.LinkDetails]:
-    """Links do espaço, do mais novo para o mais antigo, com uma única consulta."""
-    rows = db.execute(
-        select(models.Link, func.count(models.ClickLog.id))
-        .outerjoin(models.ClickLog)
+    """Links do espaço, do mais novo para o mais antigo."""
+    links = db.scalars(
+        select(models.Link)
         .where(models.Link.workspace_id == workspace_id)
-        .group_by(models.Link.id)
         .order_by(models.Link.created_at.desc(), models.Link.id.desc())
     )
-    return [to_details(link, clicks) for link, clicks in rows]
+    return [to_details(link) for link in links]
 
 
-def register_click(link_id: int, ip: str | None, visit: dict[str, str | None]):
+def register_click(link_id: int, ip: str | None, visit: dict[str, str | None], counted: bool = False):
+    """Grava o acesso. counted: o total já foi somado por claim_click."""
     with SessionLocal() as db:
         db.add(models.ClickLog(link_id=link_id, **visit, **locate(ip)._asdict()))
+        if not counted:
+            db.execute(
+                update(models.Link).where(models.Link.id == link_id).values(click_count=models.Link.click_count + 1)
+            )
         try:
             db.commit()
         except IntegrityError:

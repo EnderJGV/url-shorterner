@@ -64,6 +64,8 @@ class Link(Base):
     max_clicks: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Falso quando o link está pausado
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Total de acessos. Com max_clicks, é somado antes de redirecionar, para o limite ser exato
+    click_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     # passive_deletes: o banco apaga os cliques, sem carregar todos na memória
     clicks: Mapped[list["ClickLog"]] = relationship(

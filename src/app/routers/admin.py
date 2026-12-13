@@ -13,7 +13,7 @@ from app import models, schemas, stats, utils
 from app.auth import WorkspaceId
 from app.database import get_db
 from app.export import clicks_csv
-from app.services import count_clicks, get_all_details, get_link_or_404, to_details
+from app.services import get_all_details, get_link_or_404, to_details
 
 router = APIRouter(prefix="/api", tags=["Painel"])
 
@@ -91,7 +91,7 @@ def list_links(workspace_id: WorkspaceId, db: Session = Depends(get_db)):
 def get_link(code: str, workspace_id: WorkspaceId, db: Session = Depends(get_db)):
     """Mostra o estado do link sem contar como acesso."""
     link = get_link_or_404(code, db, workspace_id)
-    return to_details(link, count_clicks(link, db))
+    return to_details(link)
 
 
 @router.patch("/links/{code}", response_model=schemas.LinkDetails)
@@ -106,7 +106,7 @@ def update_link(
     for field, value in changes.items():
         setattr(link, field, value)
     db.commit()
-    return to_details(link, count_clicks(link, db))
+    return to_details(link)
 
 
 @router.delete("/links/{code}", status_code=status.HTTP_204_NO_CONTENT)

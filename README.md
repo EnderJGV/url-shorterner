@@ -32,7 +32,8 @@
 
 - **Links curtos:** código aleatório de 6 caracteres, gerado com o módulo `secrets`.
 - **Alias personalizado:** escolha o final do link, como `/meu-link`.
-- **Expiração flexível:** por data, por número de cliques ou pelos dois.
+- **Expiração flexível:** por data, por número de cliques ou pelos dois. O limite de cliques é exato, mesmo com acessos
+  simultâneos.
 - **Registro de acessos:** data, aparelho, região e origem de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
 - **Validação na entrada:** URLs inválidas, datas passadas e aliases reservados são recusados com mensagens claras.
 - **Contas:** cada pessoa entra com e-mail e senha e vê só os próprios links.
@@ -384,6 +385,7 @@ erDiagram
         timestamptz expires_at
         int max_clicks
         boolean is_active
+        int click_count
         timestamptz created_at
     }
     click_logs {
@@ -440,7 +442,6 @@ erDiagram
 
 ### Limitações conhecidas
 
-- Como o clique é gravado depois da resposta, acessos simultâneos podem passar um pouco de `max_clicks`.
 - Não há recuperação de senha por e-mail. Use `uv run scripts/reset_password.py voce@exemplo.com`.
 
 ## Roadmap
