@@ -154,7 +154,7 @@ describe('Conta', () => {
       me: unauthorized,
       register: () => (taken ? json(409, { detail: 'Já existe uma conta com este e-mail.' }) : json(201, ana)),
     })
-    await user.click(await screen.findByRole('button', { name: 'Criar conta' }))
+    await user.click(await screen.findByRole('tab', { name: 'Criar conta' }))
     await user.type(screen.getByLabelText('Nome'), 'Ana')
     await user.type(screen.getByLabelText('E-mail'), 'ana@exemplo.com')
     await user.type(screen.getByLabelText('Senha'), 'curta')
@@ -167,6 +167,24 @@ describe('Conta', () => {
     taken = false
     await user.click(screen.getByRole('button', { name: 'Criar conta' }))
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  })
+
+  it('guarda o e-mail ao trocar de aba, mostra a senha e mede a força', async () => {
+    const { user } = setup('', { me: unauthorized })
+    await user.type(await screen.findByLabelText('E-mail'), 'ana@exemplo.com')
+    await user.click(screen.getByRole('tab', { name: 'Criar conta' }))
+    expect(screen.getByRole('tab', { name: 'Criar conta' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText('E-mail')).toHaveValue('ana@exemplo.com')
+
+    const password = screen.getByLabelText('Senha')
+    await user.type(password, 'curta')
+    expect(screen.getByText('Força: muito curta')).toBeInTheDocument()
+    await user.type(password, 'Mas-Longa-123')
+    expect(screen.getByText('Força: forte')).toBeInTheDocument()
+
+    expect(password).toHaveAttribute('type', 'password')
+    await user.click(screen.getByRole('button', { name: 'Mostrar senha' }))
+    expect(password).toHaveAttribute('type', 'text')
   })
 
   it('sai da conta', async () => {
