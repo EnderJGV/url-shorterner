@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     # starttls (porta 587), ssl (porta 465) ou none (Mailpit, em desenvolvimento)
     smtp_tls: Literal["starttls", "ssl", "none"] = "starttls"
 
+    # Domínio dos links curtos, se for diferente do APP_URL. Links para ele são recusados, para não haver loop
+    short_url_base: str = ""
+    # Domínios que não podem ser destino, um por linha
+    blocklist_path: Path = Path("data/blocklist.txt")
+    # Opcional: chave da Google Safe Browsing, para recusar endereços de malware e golpes
+    safe_browsing_api_key: str = ""
+
     # false desliga o limite de tentativas e de requisições (não use em produção)
     rate_limit_enabled: bool = True
 
@@ -59,6 +66,10 @@ class Settings(BaseSettings):
     @property
     def app_base_url(self) -> str:
         return self.app_url.rstrip("/") or "http://localhost:5173"
+
+    @property
+    def blocklist_file(self) -> Path:
+        return BASE_DIR / self.blocklist_path
 
     @property
     def geoip_file(self) -> Path:

@@ -36,6 +36,8 @@
   simultâneos.
 - **Registro de acessos:** data, aparelho, região e origem de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
 - **Validação na entrada:** URLs inválidas, datas passadas e aliases reservados são recusados com mensagens claras.
+- **Destinos bloqueados:** links para o próprio encurtador, para domínios da sua lista de bloqueio ou marcados como
+  malware ou golpe pelo Google Safe Browsing são recusados. Veja [Destinos bloqueados](#destinos-bloqueados).
 - **Contas:** cada pessoa entra com e-mail e senha e vê só os próprios links. O e-mail é confirmado por um link, e
   quem esquece a senha recebe um link para criar outra.
 - **Dashboard:** acessos por dia, horários de pico, links mais acessados, região com a bandeira de cada país, origem,
@@ -161,6 +163,9 @@ docker compose -f docker-compose.prod.yml up -d --build --wait
 | `SMTP_USER` e `SMTP_PASSWORD` | Login no servidor de e-mail, se ele pedir | vazio |
 | `SMTP_FROM` | Remetente dos e-mails | `URL Shortener <nao-responda@localhost>` |
 | `SMTP_TLS` | `starttls` (porta 587), `ssl` (porta 465) ou `none` (Mailpit) | `starttls` |
+| `SHORT_URL_BASE` | Domínio dos links curtos, se for diferente do `APP_URL`. Links para ele são recusados | vazio |
+| `BLOCKLIST_PATH` | Arquivo com os [domínios bloqueados](#destinos-bloqueados) | `data/blocklist.txt` |
+| `SAFE_BROWSING_API_KEY` | Chave da Google Safe Browsing. Vazio: não consulta | vazio |
 | `GEOIP_DB_PATH` | Arquivo com a base de regiões | `data/geoip.mmdb` |
 | `LOCAL_ACCESS_IP` | Só para desenvolvimento: seu IP público, usado na região dos acessos locais | vazio |
 
@@ -307,6 +312,26 @@ A resposta traz `total`, `period_total`, `previous_total` (o período anterior, 
 `by_hour` (por dia da semana e hora), `devices`, `countries`, `regions`, `cities`, `sources` e
 `campaigns`. Nas listas, nulo reúne os acessos sem aquela informação. Os aparelhos são estimados pelo user agent, e
 `bot` reúne robôs e prévias automáticas de link, como as do WhatsApp.
+
+### Destinos bloqueados
+
+Ao criar um link ou trocar o destino, a API recusa com `422`:
+
+- **O próprio encurtador**, para um link não apontar para outro e criar um loop. O domínio vem de `APP_URL`,
+  `SHORT_URL_BASE` e do endereço da própria API.
+- **Domínios da lista de bloqueio**, no arquivo `BLOCKLIST_PATH`, incluindo os subdomínios. Um domínio por linha, e `#`
+  começa um comentário. O arquivo é relido sozinho quando muda.
+- **Endereços de malware e golpes**, se `SAFE_BROWSING_API_KEY` estiver definida. Crie a chave no
+  [Google Cloud](https://developers.google.com/safe-browsing/v4/get-started). Se o Google não responder, o link é aceito,
+  para o painel não travar. A Safe Browsing é gratuita só para uso não comercial; para uso comercial, o Google
+  oferece a [Web Risk API](https://cloud.google.com/web-risk).
+
+Um destino pode virar perigoso depois de criado. Para pausar esses links, rode uma vez por dia:
+
+```bash
+uv run scripts/check_links.py            # pausa e lista os links
+uv run scripts/check_links.py --dry-run  # só lista
+```
 
 ### Limites
 

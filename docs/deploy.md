@@ -67,6 +67,21 @@ docker compose -f docker-compose.prod.yml restart api
 
 Repita uma vez por mês para atualizar a base.
 
+## Destinos perigosos (opcional)
+
+Para recusar links de malware e golpes, defina `SAFE_BROWSING_API_KEY` no `.env` (veja
+[Destinos bloqueados](../README.md#destinos-bloqueados)). Para bloquear domínios por conta própria:
+
+```bash
+docker compose -f docker-compose.prod.yml exec api sh -c 'echo golpe.com >> data/blocklist.txt'
+```
+
+Para pausar todo dia os links cujo destino virou perigoso, adicione ao `crontab -e` do servidor:
+
+```cron
+0 4 * * * cd /caminho/do/url-shorterner && docker compose -f docker-compose.prod.yml exec -T api python scripts/check_links.py
+```
+
 ## Atualizar
 
 ```bash

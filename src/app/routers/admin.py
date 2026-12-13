@@ -3,7 +3,7 @@ from datetime import date
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BeforeValidator
 from sqlalchemy.exc import IntegrityError
@@ -13,6 +13,7 @@ from app import models, schemas, stats, utils
 from app.auth import WorkspaceId
 from app.database import get_db
 from app.export import clicks_csv
+from app.safety import check_destination
 from app.services import get_all_details, get_link_or_404, to_details
 
 router = APIRouter(prefix="/api", tags=["Painel"])
@@ -61,7 +62,10 @@ PeriodParam = Annotated[stats.Period, Depends(get_period)]
 
 
 @router.post("/links", response_model=schemas.LinkResponse, status_code=status.HTTP_201_CREATED)
-def create_link(payload: schemas.LinkCreate, workspace_id: WorkspaceId, db: Session = Depends(get_db)):
+def create_link(
+    payload: schemas.LinkCreate, request: Request, workspace_id: WorkspaceId, db: Session = Depends(get_db)
+):
+    check_destination(str(payload.original_url), request)
     link = models.Link(
         workspace_id=workspace_id,
         code=payload.custom_alias or utils.generate_short_code(),
@@ -96,13 +100,18 @@ def get_link(code: str, workspace_id: WorkspaceId, db: Session = Depends(get_db)
 
 @router.patch("/links/{code}", response_model=schemas.LinkDetails)
 def update_link(
-    code: str, payload: schemas.LinkUpdate, workspace_id: WorkspaceId, db: Session = Depends(get_db)
+    code: str,
+    payload: schemas.LinkUpdate,
+    request: Request,
+    workspace_id: WorkspaceId,
+    db: Session = Depends(get_db),
 ):
     """Altera só os campos enviados. Com `is_active: false`, o link fica pausado."""
     link = get_link_or_404(code, db, workspace_id)
     changes = payload.model_dump(exclude_unset=True)
     if "original_url" in changes:
         changes["original_url"] = str(changes["original_url"])
+        check_destination(changes["original_url"], request)
     for field, value in changes.items():
         setattr(link, field, value)
     db.commit()
