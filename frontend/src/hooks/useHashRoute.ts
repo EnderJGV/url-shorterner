@@ -12,6 +12,7 @@ export const routes = {
   link: (code: string) => `#/links/${code}`,
   team: '#/equipe',
   activity: '#/atividade',
+  integrations: '#/integracoes',
   invite: (token: string) => `#/convite/${token}`,
 }
 
@@ -28,7 +29,7 @@ export function parseTokenRoute(hash: string): TokenRoute | null {
   return { page, token }
 }
 
-export type Route = { page: 'dashboard' } | { page: 'team' } | { page: 'activity' } | { page: 'links'; creating: boolean } | { page: 'link'; code: string }
+export type Route = { page: 'dashboard' } | { page: 'team' } | { page: 'activity' } | { page: 'integrations' } | { page: 'links'; creating: boolean } | { page: 'link'; code: string }
 
 export function parseRoute(hash: string): Route {
   const code = /^#\/links\/([\w-]+)$/.exec(hash)?.[1]
@@ -36,6 +37,7 @@ export function parseRoute(hash: string): Route {
   if (hash === routes.newLink) return { page: 'links', creating: true }
   if (hash === routes.team) return { page: 'team' }
   if (hash === routes.activity) return { page: 'activity' }
+  if (hash === routes.integrations) return { page: 'integrations' }
   if (/^#\/links\/?$/.test(hash)) return { page: 'links', creating: false }
   return { page: 'dashboard' }
 }

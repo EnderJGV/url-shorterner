@@ -1,4 +1,4 @@
-import { History, LayoutDashboard, Link2, LogOut, Moon, Plus, Sun, Users } from 'lucide-react'
+import { History, LayoutDashboard, Link2, LogOut, Moon, Plug, Plus, Sun, Users } from 'lucide-react'
 import type { User } from '../api/auth'
 import { useLogout } from '../hooks/useAuth'
 import { routes, type Route } from '../hooks/useHashRoute'
@@ -10,6 +10,7 @@ const ITEMS = [
   { href: routes.links, label: 'Links', icon: Link2, pages: ['links', 'link'] },
   { href: routes.team, label: 'Equipe', icon: Users, pages: ['team'] },
   { href: routes.activity, label: 'Atividade', icon: History, pages: ['activity'] },
+  { href: routes.integrations, label: 'Integrações', icon: Plug, pages: ['integrations'] },
 ]
 
 const ITEM =
@@ -59,7 +60,8 @@ export function Sidebar({ page, user }: { page: Route['page']; user: User }) {
                   <span className="bg-chart-on-dark absolute top-2 bottom-2 -left-4 w-1 rounded-r-full max-md:hidden" />
                 )}
                 <Icon size={18} aria-hidden />
-                {label}
+                {/* No celular, só os ícones cabem na faixa do topo */}
+                <span className="max-md:sr-only">{label}</span>
               </a>
             </li>
           ))}

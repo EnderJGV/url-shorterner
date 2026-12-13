@@ -772,3 +772,18 @@ describe('Atividade', () => {
     expect(await screen.findByText('Nenhuma atividade ainda')).toBeInTheDocument()
   })
 })
+
+describe('Integrações', () => {
+  it('cria uma chave de API e mostra o valor uma única vez', async () => {
+    const { user } = setup('#/integracoes', {
+      team: (url, init) =>
+        init?.method === 'POST'
+          ? json(201, { id: 1, name: 'Planilha', prefix: 'us_ab12cd34', role: 'editor', created_by: 'Ana', created_at: '2026-12-01T00:00:00Z', last_used_at: null, token: 'us_ab12cd34_segredo' })
+          : json(200, url!.endsWith('/api-keys') ? [] : {}),
+    })
+    await user.type(await screen.findByLabelText('Nome da chave'), 'Planilha')
+    await user.click(screen.getByRole('button', { name: 'Criar chave' }))
+    expect(await screen.findByText('us_ab12cd34_segredo')).toBeInTheDocument()
+    expect(screen.getByText(/não aparece de novo/)).toBeInTheDocument()
+  })
+})

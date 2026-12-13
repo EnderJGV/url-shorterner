@@ -42,6 +42,7 @@
   quem esquece a senha recebe um link para criar outra.
 - **Espaços:** separe links por projeto, cliente ou equipe. Cada espaço tem os próprios links e acessos, e a troca
   fica no menu lateral.
+- **Chaves de API:** use a API em scripts e automações sem login, com uma chave presa a um espaço.
 - **Atividade:** veja quem criou, editou, pausou ou excluiu cada link e quem entrou no espaço.
 - **Equipes:** convide pessoas por e-mail para um espaço, como dono, editor (cria e edita links) ou leitor (só vê).
 - **Dashboard:** acessos por dia, horários de pico, links mais acessados, região com a bandeira de cada país, origem,
@@ -237,6 +238,9 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `DELETE` | `/api/workspaces/{id}/invites/{invite_id}` | Cancela um convite |
 | `PATCH` | `/api/workspaces/{id}/members/{user_id}` | Troca o papel de alguém. O espaço sempre mantém um dono |
 | `DELETE` | `/api/workspaces/{id}/members/{user_id}` | Remove alguém, ou sai do espaço se for você |
+| `GET` | `/api/workspaces/{id}/api-keys` | Lista as chaves de API ativas (só quem é dono) |
+| `POST` | `/api/workspaces/{id}/api-keys` | Cria uma chave, `editor` ou `viewer`. O valor aparece só nesta resposta |
+| `DELETE` | `/api/workspaces/{id}/api-keys/{key_id}` | Revoga a chave |
 | `GET` | `/api/invites/{token}` | Mostra o convite (espaço, quem convidou e o papel). Não exige login |
 | `POST` | `/api/invites/accept` | Aceita o convite. Exige estar conectado com o e-mail convidado |
 | `POST` | `/api/links` | Cria um link curto |
@@ -250,6 +254,18 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `GET` | `/api/clicks.csv` | Baixa os acessos do período. Com `code`, só os de um link |
 | `GET` | `/api/health` | Mostra se a API e o banco estão funcionando. Não exige login |
 | `GET` | `/{code}` | Redireciona para a URL original |
+
+### Chaves de API
+
+Para scripts e automações, crie uma chave em **Integrações** e envie no cabeçalho `Authorization`, sem cookie:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/links \n  -H "Authorization: Bearer us_ab12cd34_..." \n  -H "Content-Type: application/json" \n  -d '{"original_url": "https://example.com"}'
+```
+
+A chave vale para as rotas de links, acessos, atividade e CSV de um único espaço, com no máximo o papel de quem a
+criou. Ela não acessa a conta nem gerencia espaços e equipes. As ações aparecem na atividade em nome de quem criou a
+chave.
 
 ### Criar um link
 

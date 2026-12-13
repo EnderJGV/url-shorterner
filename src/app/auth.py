@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models import Membership, User, UserSession, UserToken
+from app.models import ApiKey, Membership, User, UserSession, UserToken
 from app.ratelimit import hit
 
 COOKIE = "session"
@@ -110,21 +110,67 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+API_KEY_PREFIX = "us_"
+_RANK = {"viewer": 0, "editor": 1, "owner": 2}
+
+
+def _api_key(request: Request, db: Session) -> ApiKey | None:
+    """A chave de Authorization: Bearer us_..., se houver. Chave inválida ou revogada: 401."""
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "bearer" or not token.startswith(API_KEY_PREFIX):
+        return None
+    key = db.scalar(select(ApiKey).where(ApiKey.token_hash == hash_token(token.strip()), ApiKey.revoked_at.is_(None)))
+    if key is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Chave de API inválida ou revogada.")
+    return key
+
+
+def get_api_user(request: Request, db: Session = Depends(get_db)) -> User:
+    """Login por cookie ou por chave de API. Só as rotas de links, acessos e atividade aceitam a chave."""
+    key = _api_key(request, db)
+    if key is None:
+        return get_current_user(request, db)
+    user = db.get(User, key.created_by) if key.created_by else None
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Chave de API inválida ou revogada.")
+    hit(f"apikey:{key.id}", API_LIMIT_PER_MINUTE, timedelta(minutes=1))
+    now = datetime.now(timezone.utc)
+    if key.last_used_at is None or now - key.last_used_at > timedelta(minutes=1):
+        key.last_used_at = now
+        db.commit()
+    request.state.api_key = key
+    return user
+
+
+ApiUser = Annotated[User, Depends(get_api_user)]
+
+
 def get_membership(
-    user: CurrentUser,
+    request: Request,
+    user: ApiUser,
     db: Session = Depends(get_db),
     workspace_header: Annotated[int | None, Header(alias="X-Workspace-Id", include_in_schema=False)] = None,
     workspace: Annotated[int | None, Query(description="Espaço, para links baixados pelo navegador")] = None,
 ) -> Membership:
-    """O espaço escolhido no cabeçalho X-Workspace-Id (ou em ?workspace=). Sem ele, o primeiro da conta."""
-    chosen = workspace_header if workspace_header is not None else workspace
+    """O espaço escolhido no cabeçalho X-Workspace-Id (ou em ?workspace=). Sem ele, o primeiro da conta.
+
+    Com chave de API, o espaço é o da chave, e o papel é o menor entre o da chave e o de quem a criou.
+    """
+    key: ApiKey | None = getattr(request.state, "api_key", None)
+    chosen = key.workspace_id if key else (workspace_header if workspace_header is not None else workspace)
     query = select(Membership).where(Membership.user_id == user.id)
     if chosen is not None:
         query = query.where(Membership.workspace_id == chosen)
     membership = db.scalar(query.order_by(Membership.workspace_id).limit(1))
     if membership is None:
         # Também quando o espaço existe mas é de outra pessoa: não revela que ele existe
+        if key:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Chave de API inválida ou revogada.")
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Você não participa deste espaço.")
+    if key:
+        role = min(key.role, membership.role, key=_RANK.__getitem__)
+        return Membership(workspace_id=membership.workspace_id, user_id=user.id, role=role)
     return membership
 
 

@@ -38,7 +38,7 @@ if settings.cors_origin_list:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "X-Workspace-Id"],
+        allow_headers=["Content-Type", "X-Workspace-Id", "Authorization"],
         allow_credentials=True,
     )
 

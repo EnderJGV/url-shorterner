@@ -41,6 +41,10 @@ export function describe({ action, link_code, data }: AuditItem): string {
       return `removeu ${data.name} do espaço`
     case 'member.left':
       return 'saiu do espaço'
+    case 'api_key.created':
+      return `criou a chave de API "${data.name}"`
+    case 'api_key.revoked':
+      return `revogou a chave de API "${data.name}"`
     case 'workspace.renamed':
       return `renomeou o espaço para "${data.name}"`
     default:

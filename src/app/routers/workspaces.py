@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app import mailer, models, schemas
 from app.audit import audit
-from app.auth import CurrentUser, hash_token
+from app.auth import API_KEY_PREFIX, CurrentUser, hash_token
 from app.database import get_db
 from app.ratelimit import client_ip, hit
 
@@ -253,3 +253,53 @@ def accept_invite(payload: schemas.InviteAccept, user: CurrentUser, db: Session 
     db.delete(found)
     db.commit()
     return _summaries(db, user, workspace_id)[0]
+
+
+# ---- Chaves de API ----
+
+
+@router.get("/{workspace_id}/api-keys", response_model=list[schemas.ApiKeyResponse])
+def list_api_keys(workspace_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    require_owner(get_own_membership(workspace_id, user, db))
+    keys = db.execute(
+        select(models.ApiKey, models.User.name)
+        .outerjoin(models.User, models.User.id == models.ApiKey.created_by)
+        .where(models.ApiKey.workspace_id == workspace_id, models.ApiKey.revoked_at.is_(None))
+        .order_by(models.ApiKey.id)
+    )
+    return [schemas.ApiKeyResponse.from_key(key, name) for key, name in keys]
+
+
+@router.post("/{workspace_id}/api-keys", response_model=schemas.ApiKeyCreated, status_code=status.HTTP_201_CREATED)
+def create_api_key(
+    workspace_id: int, payload: schemas.ApiKeyCreate, user: CurrentUser, db: Session = Depends(get_db)
+):
+    """A chave completa aparece só nesta resposta. Guarde-a em um lugar seguro."""
+    require_owner(get_own_membership(workspace_id, user, db))
+    prefix = secrets.token_hex(4)
+    token = f"{API_KEY_PREFIX}{prefix}_{secrets.token_urlsafe(32)}"
+    key = models.ApiKey(
+        workspace_id=workspace_id,
+        name=payload.name,
+        prefix=f"{API_KEY_PREFIX}{prefix}",
+        token_hash=hash_token(token),
+        role=payload.role,
+        created_by=user.id,
+    )
+    db.add(key)
+    audit(db, workspace_id, user, "api_key.created", name=payload.name, role=payload.role)
+    db.commit()
+    return schemas.ApiKeyCreated(**schemas.ApiKeyResponse.from_key(key, user.name).model_dump(), token=token)
+
+
+@router.delete("/{workspace_id}/api-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_api_key(workspace_id: int, key_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    require_owner(get_own_membership(workspace_id, user, db))
+    key = db.scalar(
+        select(models.ApiKey).where(models.ApiKey.id == key_id, models.ApiKey.workspace_id == workspace_id)
+    )
+    if key is None or key.revoked_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chave não encontrada")
+    key.revoked_at = datetime.now(timezone.utc)
+    audit(db, workspace_id, user, "api_key.revoked", name=key.name)
+    db.commit()

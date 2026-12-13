@@ -60,3 +60,18 @@ export const acceptInvite = (token: string) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token }),
   })
+
+export interface ApiKey {
+  id: number
+  name: string
+  prefix: string
+  role: Role
+  created_by: string | null
+  created_at: string
+  last_used_at: string | null
+}
+
+export const getApiKeys = (id: number, signal?: AbortSignal) => request<ApiKey[]>(`/api/workspaces/${id}/api-keys`, { signal })
+export const createApiKey = (id: number, name: string, role: Role) =>
+  send<ApiKey & { token: string }>(`/${id}/api-keys`, 'POST', { name, role })
+export const revokeApiKey = (id: number, keyId: number) => send<void>(`/${id}/api-keys/${keyId}`, 'DELETE')

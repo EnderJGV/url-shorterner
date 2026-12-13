@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas, stats, utils
 from app.audit import audit
-from app.auth import CurrentUser, EditableWorkspaceId, WorkspaceId
+from app.auth import ApiUser, EditableWorkspaceId, WorkspaceId
 from app.database import get_db
 from app.export import clicks_csv
 from app.safety import check_destination
@@ -68,7 +68,7 @@ def create_link(
     payload: schemas.LinkCreate,
     request: Request,
     workspace_id: EditableWorkspaceId,
-    user: CurrentUser,
+    user: ApiUser,
     db: Session = Depends(get_db),
 ):
     check_destination(str(payload.original_url), request)
@@ -111,7 +111,7 @@ def update_link(
     payload: schemas.LinkUpdate,
     request: Request,
     workspace_id: EditableWorkspaceId,
-    user: CurrentUser,
+    user: ApiUser,
     db: Session = Depends(get_db),
 ):
     """Altera só os campos enviados. Com `is_active: false`, o link fica pausado."""
@@ -132,7 +132,7 @@ def update_link(
 
 
 @router.delete("/links/{code}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_link(code: str, workspace_id: EditableWorkspaceId, user: CurrentUser, db: Session = Depends(get_db)):
+def delete_link(code: str, workspace_id: EditableWorkspaceId, user: ApiUser, db: Session = Depends(get_db)):
     """Exclui o link e todos os acessos dele. Não dá para desfazer."""
     link = get_link_or_404(code, db, workspace_id)
     audit(db, workspace_id, user, "link.deleted", link.code, original_url=link.original_url)

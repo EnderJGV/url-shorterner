@@ -277,3 +277,29 @@ class AuditItem(BaseModel):
 class AuditPage(BaseModel):
     items: list[AuditItem]
     next_before: int | None
+
+
+class ApiKeyCreate(BaseModel):
+    name: WorkspaceName
+    role: Literal["editor", "viewer"] = "editor"
+
+
+class ApiKeyResponse(BaseModel):
+    id: int
+    name: str
+    prefix: str
+    role: Role
+    created_by: str | None
+    created_at: datetime
+    last_used_at: datetime | None
+
+    @classmethod
+    def from_key(cls, key, creator: str | None) -> "ApiKeyResponse":
+        return cls(
+            id=key.id, name=key.name, prefix=key.prefix, role=key.role, created_by=creator,
+            created_at=key.created_at, last_used_at=key.last_used_at,
+        )
+
+
+class ApiKeyCreated(ApiKeyResponse):
+    token: str
