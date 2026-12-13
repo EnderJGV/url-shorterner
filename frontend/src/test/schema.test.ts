@@ -141,3 +141,11 @@ describe('Regras de destino', () => {
     expect(linkFormSchema.safeParse({ ...emptyForm, original_url: 'a.com', rules: [rule('60'), rule('40')] }).success).toBe(true)
   })
 })
+
+describe('QR code', () => {
+  it('mede o contraste entre a cor e o fundo', async () => {
+    const { contrast } = await import('../components/QrButton')
+    expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 0)
+    expect(contrast('#ffff00', '#ffffff')).toBeLessThan(4)
+  })
+})
