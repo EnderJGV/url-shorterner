@@ -64,13 +64,13 @@ const overview: Overview = {
 const noClicks = { period_total: 0, by_day: stats.by_day.map((day) => ({ ...day, clicks: 0 })), devices: [], by_hour: [] }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
-const ana = { name: 'Ana', email: 'ana@exemplo.com' }
+const ana = { name: 'Ana', email: 'ana@exemplo.com', email_verified: true }
 const unauthorized = () => json(401, { detail: 'Entre para continuar.' })
 const notFound = () => json(404, { detail: 'Link não encontrado' })
 
 type Handler = () => Response | Promise<Response>
 
-function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post' | 'patch' | 'delete' | 'me' | 'login' | 'register' | 'logout', Handler>> = {}) {
+function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post' | 'patch' | 'delete' | 'me' | 'login' | 'register' | 'logout' | 'forgot-password' | 'reset-password' | 'verify-email' | 'resend-verification', Handler>> = {}) {
   window.location.hash = hash
   const api = {
     overview: () => json(200, overview),
@@ -84,10 +84,14 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
     login: () => json(200, ana),
     register: () => json(201, ana),
     logout: () => new Response(null, { status: 204 }),
+    'forgot-password': () => new Response(null, { status: 204 }),
+    'reset-password': () => json(200, ana),
+    'verify-email': () => json(200, ana),
+    'resend-verification': () => new Response(null, { status: 204 }),
     ...handlers,
   }
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    const auth = /^\/api\/auth\/(me|login|register|logout)$/.exec(url)?.[1] as 'me' | undefined
+    const auth = /^\/api\/auth\/(me|login|register|logout|forgot-password|reset-password|verify-email|resend-verification)$/.exec(url)?.[1] as 'me' | undefined
     if (auth) return api[auth]()
     if (init?.method === 'POST') return api.post()
     if (init?.method === 'PATCH') return api.patch()
@@ -590,5 +594,67 @@ describe('axisStep', () => {
     [999, 500],
   ])('para o máximo %i usa passos de %i', (max, step) => {
     expect(axisStep(max)).toBe(step)
+  })
+})
+
+describe('Senha e confirmação do e-mail', () => {
+  it('pede o link para criar uma nova senha', async () => {
+    const { user, fetchMock } = setup('#/', { me: unauthorized })
+    await user.click(await screen.findByRole('button', { name: 'Esqueci a senha' }))
+    await user.type(screen.getByLabelText('E-mail'), 'ana@exemplo.com')
+    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+    expect(await screen.findByText(/enviamos um link para criar uma nova senha/)).toBeInTheDocument()
+    const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/auth/forgot-password')!
+    expect(JSON.parse(init!.body as string)).toEqual({ email: 'ana@exemplo.com' })
+
+    await user.click(screen.getByRole('button', { name: 'Voltar para entrar' }))
+    expect(screen.getByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
+  })
+
+  it('cria a nova senha pelo link e entra', async () => {
+    const { user, fetchMock } = setup('#/nova-senha/token-de-teste-1234567890', { me: unauthorized })
+    await user.type(await screen.findByLabelText('Nova senha'), 'nova-senha-123')
+    await user.type(screen.getByLabelText('Repita a senha'), 'outra-coisa')
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+    expect(await screen.findByText('As senhas não são iguais.')).toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText('Repita a senha'))
+    await user.type(screen.getByLabelText('Repita a senha'), 'nova-senha-123')
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+    expect(await screen.findByRole('complementary')).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/')
+    const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/auth/reset-password')!
+    expect(JSON.parse(init!.body as string)).toEqual({ token: 'token-de-teste-1234567890', password: 'nova-senha-123' })
+  })
+
+  it('mostra o erro de um link vencido', async () => {
+    setup('#/nova-senha/token-de-teste-1234567890', {
+      'reset-password': () => json(400, { detail: 'Este link é inválido ou já expirou. Peça um novo.' }),
+    })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Nova senha'), 'nova-senha-123')
+    await user.type(screen.getByLabelText('Repita a senha'), 'nova-senha-123')
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Este link é inválido ou já expirou')
+  })
+
+  it('confirma o e-mail ao abrir o link, uma única vez', async () => {
+    const { fetchMock } = setup('#/verificar-email/token-de-teste-1234567890')
+    expect(await screen.findByRole('heading', { name: 'E-mail confirmado' })).toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/auth/verify-email')).toHaveLength(1)
+  })
+
+  it('avisa no painel enquanto o e-mail não foi confirmado e reenvia o link', async () => {
+    const { user, fetchMock } = setup('#/', { me: () => json(200, { ...ana, email_verified: false }) })
+    expect(await screen.findByText(/Confirme seu e-mail/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reenviar link' }))
+    expect(await screen.findByText(/Link enviado/)).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/auth/resend-verification')).toBe(true)
+  })
+
+  it('não avisa quem já confirmou', async () => {
+    setup('#/')
+    expect(await screen.findByRole('complementary')).toBeInTheDocument()
+    expect(screen.queryByText(/Confirme seu e-mail/)).not.toBeInTheDocument()
   })
 })

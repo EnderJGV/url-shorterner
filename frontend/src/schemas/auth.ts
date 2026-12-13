@@ -16,3 +16,9 @@ export const registerSchema = z.object({
 })
 
 export type AuthValues = z.infer<typeof registerSchema>
+
+export const forgotSchema = z.object({ email })
+
+export const newPasswordSchema = z
+  .object({ password: registerSchema.shape.password, confirm: z.string() })
+  .refine((values) => values.password === values.confirm, { message: 'As senhas não são iguais.', path: ['confirm'] })
