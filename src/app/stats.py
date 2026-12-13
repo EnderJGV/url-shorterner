@@ -90,6 +90,7 @@ def get_stats(db: Session, period: Period, workspace_id: int, link_id: int | Non
             ClickLog.city,
             ClickLog.source,
             ClickLog.utm_campaign.label("campaign"),
+            ClickLog.target_url.label("target"),
         )
         .where(period.contains(ClickLog.accessed_at), *scope)
         .subquery()
@@ -122,6 +123,7 @@ def get_stats(db: Session, period: Period, workspace_id: int, link_id: int | Non
         "cities": top("country", "region", "city"),
         "sources": top("source"),
         "campaigns": top("campaign"),
+        "targets": top("target"),
     }
 
 

@@ -46,6 +46,15 @@ def _domain(db: Session, workspace_id: int, hostname: str | None) -> models.Doma
     return domain
 
 
+def _rules(rules: list[schemas.LinkRuleIn], request: Request) -> list[models.LinkRule]:
+    for rule in rules:
+        check_destination(str(rule.url), request)
+    return [
+        models.LinkRule(kind=rule.kind, value=rule.value, url=str(rule.url), weight=rule.weight, position=position)
+        for position, rule in enumerate(rules)
+    ]
+
+
 def build_link(db: Session, workspace_id: int, payload: schemas.LinkCreate, request: Request) -> models.Link:
     check_destination(str(payload.original_url), request)
     if payload.fallback_url:
@@ -61,6 +70,11 @@ def build_link(db: Session, workspace_id: int, payload: schemas.LinkCreate, requ
         password_hash=hash_password(payload.password) if payload.password else None,
         domain=_domain(db, workspace_id, payload.domain),
         tags=_tags(db, workspace_id, payload.tags),
+        rules=_rules(payload.rules, request),
+        og_title=payload.og_title or None,
+        og_description=payload.og_description or None,
+        og_image=str(payload.og_image) if payload.og_image else None,
+        redirect_type=payload.redirect_type,
     )
 
 
@@ -154,10 +168,11 @@ def update_link(
     """Altera só os campos enviados. Com `is_active: false`, o link fica pausado."""
     link = get_link_or_404(code, db, workspace_id)
     changes = payload.model_dump(exclude_unset=True)
-    for field in ("original_url", "fallback_url"):
+    for field in ("original_url", "fallback_url", "og_image"):
         if changes.get(field) is not None:
             changes[field] = str(changes[field])
-            check_destination(changes[field], request)
+            if field != "og_image":
+                check_destination(changes[field], request)
     if "starts_at" in changes or "expires_at" in changes:
         starts = changes.get("starts_at", link.starts_at)
         ends = changes.get("expires_at", link.expires_at)
@@ -174,6 +189,13 @@ def update_link(
         if names != [tag.name for tag in link.tags]:
             link.tags = _tags(db, workspace_id, names)
             changed["tags"] = names
+    if "rules" in changes:
+        changes.pop("rules")
+        link.rules = _rules(payload.rules or [], request)
+        changed["rules"] = len(link.rules)
+    for field in ("og_title", "og_description"):
+        if field in changes and not changes[field]:
+            changes[field] = None
     if "domain" in changes:
         domain = _domain(db, workspace_id, changes.pop("domain"))
         if domain != link.domain:

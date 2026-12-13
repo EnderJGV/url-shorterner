@@ -75,6 +75,48 @@ def describe_visit(
     return {"user_agent": user_agent, "source": source, **utm}
 
 
+BOT = re.compile(r"bot|crawl|spider|slurp|preview|headless|facebookexternalhit|whatsapp|curl|wget|python", re.I)
+PREVIEW_BOT = re.compile(
+    r"facebookexternalhit|facebot|whatsapp|twitterbot|slackbot|linkedinbot|telegrambot|discordbot|skypeuripreview"
+    r"|pinterest|embedly|vkshare|redditbot|applebot|googlebot|bingbot",
+    re.I,
+)
+SYSTEMS = (
+    ("ios", re.compile(r"iphone|ipad|ipod", re.I)),
+    ("android", re.compile(r"android", re.I)),
+    ("windows", re.compile(r"windows", re.I)),
+    ("macos", re.compile(r"macintosh|mac os x", re.I)),
+    ("linux", re.compile(r"linux|cros", re.I)),
+)
+
+
+def device_of(user_agent: str) -> str:
+    """Mesmas regras dos gráficos (stats.py): bot, tablet, mobile ou desktop."""
+    if not user_agent:
+        return "unknown"
+    if BOT.search(user_agent):
+        return "bot"
+    if re.search(r"ipad|tablet|android(?!.*mobile)", user_agent, re.I):
+        return "tablet"
+    if re.search(r"mobi|iphone|android", user_agent, re.I):
+        return "mobile"
+    return "desktop"
+
+
+def system_of(user_agent: str) -> str | None:
+    return next((name for name, pattern in SYSTEMS if pattern.search(user_agent)), None)
+
+
+def language_of(accept_language: str | None) -> str | None:
+    """O idioma preferido, como "pt-br"."""
+    first = (accept_language or "").split(",")[0].split(";")[0].strip().lower()
+    return first or None
+
+
+def is_preview_bot(user_agent: str) -> bool:
+    return bool(PREVIEW_BOT.search(user_agent or ""))
+
+
 def add_campaign(destination: str, params: Mapping[str, str]) -> str:
     """Repassa ao destino os parâmetros utm_* do link curto, sem mexer no resto da URL."""
     utm = {key: value for key, value in params.items() if key.startswith("utm_")}
