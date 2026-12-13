@@ -59,7 +59,7 @@ class Period(NamedTuple):
 
 def get_stats(db: Session, period: Period, workspace_id: int, link_id: int | None = None) -> dict:
     """Dados de um link ou, sem link_id, de todos os links do espaço."""
-    scope = [ClickLog.link_id.in_(select(Link.id).where(Link.workspace_id == workspace_id))]
+    scope = [ClickLog.link_id.in_(select(Link.id).where(Link.workspace_id == workspace_id, Link.deleted_at.is_(None)))]
     if link_id is not None:
         scope.append(ClickLog.link_id == link_id)
     tz, days = period.tz, period.days
@@ -130,7 +130,7 @@ def get_top_links(db: Session, period: Period, workspace_id: int) -> list[dict]:
     rows = db.execute(
         select(Link.code, Link.original_url, clicks)
         .join(ClickLog, ClickLog.link_id == Link.id)
-        .where(Link.workspace_id == workspace_id, period.contains(ClickLog.accessed_at))
+        .where(Link.workspace_id == workspace_id, Link.deleted_at.is_(None), period.contains(ClickLog.accessed_at))
         .group_by(Link.id)
         .order_by(clicks.desc(), Link.code)
         .limit(TOP_LINKS)

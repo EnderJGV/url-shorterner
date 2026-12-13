@@ -1,12 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, CircleCheck, LoaderCircle, LockKeyhole } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CircleAlert, CircleCheck, LoaderCircle, LockKeyhole, Users } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { resetPassword, verifyEmail, type User } from '../api/auth'
+import { acceptInvite, previewInvite } from '../api/workspaces'
+import { QueryView } from '../components/QueryView'
+import { ROLE_LABELS } from '../components/WorkspaceSwitcher'
+import { useUser } from '../hooks/useAuth'
+import { savePendingInvite } from '../pendingInvite'
 import { Field } from '../components/Field'
 import { routes, type TokenRoute } from '../hooks/useHashRoute'
-import { setUser, USER_KEY } from '../queryClient'
+import { setUser, switchWorkspace, USER_KEY } from '../queryClient'
 import { newPasswordSchema } from '../schemas/auth'
 import { AuthLayout, FormError, Strength, SubmitButton, WithIcon } from './AuthPage'
 
@@ -15,7 +20,9 @@ export function EmailLinkPage({ route }: { route: TokenRoute }) {
   return (
     <AuthLayout>
       <div className="card animate-rise p-6 sm:p-8">
-        {route.page === 'reset-password' ? <ResetPassword token={route.token} /> : <VerifyEmail token={route.token} />}
+        {route.page === 'reset-password' && <ResetPassword token={route.token} />}
+        {route.page === 'verify-email' && <VerifyEmail token={route.token} />}
+        {route.page === 'invite' && <AcceptInvite token={route.token} />}
       </div>
     </AuthLayout>
   )
@@ -127,5 +134,65 @@ function VerifyEmail({ token }: { token: string }) {
     <p role="status" className="text-muted flex items-center justify-center gap-2 py-8 text-sm">
       <LoaderCircle size={18} aria-hidden className="animate-spin" /> Confirmando seu e-mail…
     </p>
+  )
+}
+
+function AcceptInvite({ token }: { token: string }) {
+  const queryClient = useQueryClient()
+  const preview = useQuery({ queryKey: ['invite', token], queryFn: ({ signal }) => previewInvite(token, signal), retry: false })
+  const user = useUser().data
+  const accept = useMutation({
+    mutationFn: () => acceptInvite(token),
+    networkMode: 'always',
+    onSuccess: (workspace) => {
+      switchWorkspace(queryClient, workspace.id)
+      goHome()
+    },
+  })
+
+  return (
+    <QueryView query={preview}>
+      {(invite) => (
+        <div className="text-center">
+          <Users size={40} aria-hidden className="text-accent mx-auto" />
+          <h1 className="mt-4 text-2xl font-semibold tracking-tight text-balance">Convite para {invite.workspace}</h1>
+          <p className="text-muted mt-1.5 text-sm text-pretty">
+            {invite.invited_by ?? 'Alguém'} convidou {invite.email} para participar como{' '}
+            {ROLE_LABELS[invite.role].toLowerCase()}.
+          </p>
+          {user ? (
+            <>
+              {user.email !== invite.email && (
+                <p className="bg-warning-soft mt-4 rounded-md px-3 py-2.5 text-left text-sm text-pretty">
+                  Você está conectado como {user.email}. Para aceitar, saia e entre com {invite.email}.
+                </p>
+              )}
+              <div className="mt-6 text-left">
+                <FormError error={accept.error} />
+              </div>
+              <button
+                type="button"
+                onClick={() => accept.mutate()}
+                disabled={accept.isPending || user.email !== invite.email}
+                className="btn-primary mt-3 h-11 w-full"
+              >
+                {accept.isPending ? 'Entrando…' : 'Aceitar convite'}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                savePendingInvite(token)
+                goHome()
+              }}
+              className="btn-primary mt-6 h-11 w-full"
+            >
+              Entrar ou criar conta
+            </button>
+          )}
+        </div>
+      )}
+    </QueryView>
   )
 }

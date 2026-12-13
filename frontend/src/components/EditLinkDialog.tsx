@@ -6,6 +6,7 @@ import { useRefreshLinks } from '../hooks/useRefreshLinks'
 import { createLinkFormSchema, toChanges, toFormValues, type LinkFormValues } from '../schemas/link'
 import { Dialog } from './Dialog'
 import { Field } from './Field'
+import { LinkExtraFields } from './LinkExtraFields'
 import { toast } from './Toaster'
 
 export function EditLinkDialog({ link, onClose }: { link: LinkDetails; onClose: () => void }) {
@@ -28,6 +29,7 @@ export function EditLinkDialog({ link, onClose }: { link: LinkDetails; onClose: 
     onError: (error) => {
       if (!(error instanceof ApiError)) return
       for (const [field, message] of Object.entries(error.fields)) setError(field as LinkField, { message })
+
     },
   })
 
@@ -68,6 +70,9 @@ export function EditLinkDialog({ link, onClose }: { link: LinkDetails; onClose: 
         >
           <input {...field('max_clicks')} type="text" inputMode="numeric" autoComplete="off" className="field" />
         </Field>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <LinkExtraFields register={register} errors={errors} prefix="edit-" hasPassword={link.has_password} />
+        </div>
 
         {error && !isFieldError && (
           <p role="alert" className="bg-danger-soft text-danger rounded-md px-3 py-2.5 text-sm">

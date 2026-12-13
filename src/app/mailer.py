@@ -55,3 +55,14 @@ def send_email_verification(to: str, name: str, token: str) -> None:
         f"{settings.app_base_url}/#/verificar-email/{token}\n\n"
         "Se você não criou uma conta, ignore este e-mail.\n",
     )
+
+
+def send_invite(to: str, inviter: str, workspace: str, token: str) -> None:
+    send(
+        to,
+        f"{inviter} convidou você para o espaço {workspace}",
+        f"Olá!\n\n{inviter} convidou você para participar do espaço \"{workspace}\" no URL Shortener.\n\n"
+        "Para aceitar, abra o link abaixo. Ele vale por 7 dias:\n\n"
+        f"{settings.app_base_url}/#/convite/{token}\n\n"
+        f"Entre ou crie sua conta com este e-mail ({to}). Se não esperava o convite, ignore este e-mail.\n",
+    )

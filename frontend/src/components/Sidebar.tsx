@@ -1,12 +1,16 @@
-import { LayoutDashboard, Link2, LogOut, Moon, Plus, Sun } from 'lucide-react'
+import { History, LayoutDashboard, Link2, LogOut, Moon, Plug, Plus, Sun, Users } from 'lucide-react'
 import type { User } from '../api/auth'
 import { useLogout } from '../hooks/useAuth'
 import { routes, type Route } from '../hooks/useHashRoute'
 import { useTheme } from '../hooks/useTheme'
+import { useCanEdit, WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 const ITEMS = [
   { href: routes.dashboard, label: 'Dashboard', icon: LayoutDashboard, pages: ['dashboard'] },
   { href: routes.links, label: 'Links', icon: Link2, pages: ['links', 'link'] },
+  { href: routes.team, label: 'Equipe', icon: Users, pages: ['team'] },
+  { href: routes.activity, label: 'Atividade', icon: History, pages: ['activity'] },
+  { href: routes.integrations, label: 'Integrações', icon: Plug, pages: ['integrations'] },
 ]
 
 const ITEM =
@@ -16,6 +20,7 @@ const ITEM =
 export function Sidebar({ page, user }: { page: Route['page']; user: User }) {
   const { theme, toggle } = useTheme()
   const logout = useLogout()
+  const canEdit = useCanEdit()
   const dark = theme === 'dark'
   const themeLabel = dark ? 'Usar tema claro' : 'Usar tema escuro'
 
@@ -29,10 +34,14 @@ export function Sidebar({ page, user }: { page: Route['page']; user: User }) {
         </span>
       </a>
 
-      <a href={routes.newLink} className="btn-primary mt-7 h-10 rounded-lg text-sm max-md:hidden">
-        <Plus size={18} aria-hidden />
-        Novo link
-      </a>
+      <WorkspaceSwitcher />
+
+      {canEdit && (
+        <a href={routes.newLink} className="btn-primary mt-4 h-10 rounded-lg text-sm max-md:hidden">
+          <Plus size={18} aria-hidden />
+          Novo link
+        </a>
+      )}
 
       <nav aria-label="Principal" className="order-last w-full py-2 md:order-none md:mt-7 md:flex-1 md:py-0">
         <p className="text-sidebar-muted mb-2 px-3 text-[0.7rem] font-semibold tracking-wider uppercase max-md:hidden">
@@ -51,7 +60,8 @@ export function Sidebar({ page, user }: { page: Route['page']; user: User }) {
                   <span className="bg-chart-on-dark absolute top-2 bottom-2 -left-4 w-1 rounded-r-full max-md:hidden" />
                 )}
                 <Icon size={18} aria-hidden />
-                {label}
+                {/* No celular, só os ícones cabem na faixa do topo */}
+                <span className="max-md:sr-only">{label}</span>
               </a>
             </li>
           ))}

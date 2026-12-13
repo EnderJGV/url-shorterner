@@ -1,7 +1,8 @@
 """Tabelas. Ao mudar algo aqui, crie a migração: uv run alembic revision --autogenerate -m "o que mudou"."""
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Table, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -71,6 +72,123 @@ class Membership(Base):
     role: Mapped[str] = mapped_column(String(20), default="owner")
 
 
+class Invite(Base):
+    """Convite para um espaço, enviado por e-mail. Guarda só o hash do link."""
+
+    __tablename__ = "invites"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(254))  # sempre em minúsculas
+    role: Mapped[str] = mapped_column(String(20))
+    invited_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class ApiKey(Base):
+    """Chave para usar a API sem login, presa a um espaço. Guarda só o hash; o prefixo identifica a chave na tela."""
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    prefix: Mapped[str] = mapped_column(String(20))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # editor ou viewer. Nunca passa do papel atual de quem criou
+    role: Mapped[str] = mapped_column(String(20))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Webhook(Base):
+    """Endereço que recebe um POST a cada evento escolhido do espaço."""
+
+    __tablename__ = "webhooks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    url: Mapped[str] = mapped_column(String(2048))
+    # Assina cada envio (X-Signature), para quem recebe saber que veio daqui
+    secret: Mapped[str] = mapped_column(String(64))
+    events: Mapped[list[str]] = mapped_column(JSONB)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Entregas seguidas que desistiram. Ao chegar ao limite, o webhook é desativado
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class WebhookDelivery(Base):
+    """Fila de envios: gravada junto com a mudança e entregue pelo worker, com novas tentativas."""
+
+    __tablename__ = "webhook_deliveries"
+    __table_args__ = (Index("ix_webhook_deliveries_pending", "next_attempt_at", postgresql_where="status = 'pending'"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    webhook_id: Mapped[int] = mapped_column(ForeignKey("webhooks.id", ondelete="CASCADE"), index=True)
+    event: Mapped[str] = mapped_column(String(40))
+    payload: Mapped[dict] = mapped_column(JSONB)
+    # pending, delivered ou failed
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    last_status_code: Mapped[int | None] = mapped_column(Integer)
+    last_error: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AuditEvent(Base):
+    """O que cada pessoa fez no espaço. Guarda o código do link, e não a chave, para sobreviver à exclusão."""
+
+    __tablename__ = "audit_events"
+    __table_args__ = (Index("ix_audit_events_workspace_id_id", "workspace_id", "id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(String(40))
+    link_code: Mapped[str | None] = mapped_column(String(20))
+    data: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Domain(Base):
+    """Domínio próprio de um espaço, como go.empresa.com. Só funciona depois de verificado pelo DNS."""
+
+    __tablename__ = "domains"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    hostname: Mapped[str] = mapped_column(String(253), unique=True)
+    # Valor do registro TXT _url-shortener.<hostname> que prova que o domínio é de quem o cadastrou
+    verification_token: Mapped[str] = mapped_column(String(64))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Tag(Base):
+    __tablename__ = "tags"
+    __table_args__ = (UniqueConstraint("workspace_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(40))
+    # Uma das cores da paleta da interface, como "blue"
+    color: Mapped[str] = mapped_column(String(20), default="gray")
+
+
+link_tags = Table(
+    "link_tags",
+    Base.metadata,
+    Column("link_id", ForeignKey("links.id", ondelete="CASCADE"), primary_key=True),
+    Column("tag_id", ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+
 class Link(Base):
     __tablename__ = "links"
 
@@ -85,6 +203,17 @@ class Link(Base):
     # Total de acessos. Com max_clicks, é somado antes de redirecionar, para o limite ser exato
     click_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Na lixeira desde esta data. Some de vez depois de 30 dias
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Senha pedida antes de redirecionar (Argon2)
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    # Só começa a redirecionar nesta data
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Para onde vai quem acessa o link pausado, expirado ou antes do início
+    fallback_url: Mapped[str | None] = mapped_column(String(2048))
+    domain_id: Mapped[int | None] = mapped_column(ForeignKey("domains.id", ondelete="SET NULL"))
+    domain: Mapped["Domain | None"] = relationship(lazy="joined")
+    tags: Mapped[list["Tag"]] = relationship(secondary=link_tags, lazy="selectin", order_by="Tag.name")
     # passive_deletes: o banco apaga os cliques, sem carregar todos na memória
     clicks: Mapped[list["ClickLog"]] = relationship(
         back_populates="link", cascade="all, delete-orphan", passive_deletes=True

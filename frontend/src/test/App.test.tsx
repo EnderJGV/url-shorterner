@@ -17,6 +17,12 @@ const promo: LinkDetails = {
   created_at: '2026-01-01T00:00:00Z',
   clicks: 2,
   status: 'active',
+  tags: [],
+  has_password: false,
+  starts_at: null,
+  fallback_url: null,
+  domain: null,
+  deleted_at: null,
 }
 const old: LinkDetails = { ...promo, code: 'antigo', original_url: 'https://velho.com/', clicks: 5, status: 'expired' }
 
@@ -68,9 +74,9 @@ const ana = { name: 'Ana', email: 'ana@exemplo.com', email_verified: true }
 const unauthorized = () => json(401, { detail: 'Entre para continuar.' })
 const notFound = () => json(404, { detail: 'Link não encontrado' })
 
-type Handler = () => Response | Promise<Response>
+type Handler = (url?: string, init?: RequestInit) => Response | Promise<Response>
 
-function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post' | 'patch' | 'delete' | 'me' | 'login' | 'register' | 'logout' | 'forgot-password' | 'reset-password' | 'verify-email' | 'resend-verification', Handler>> = {}) {
+function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'link' | 'stats' | 'post' | 'patch' | 'delete' | 'me' | 'login' | 'register' | 'logout' | 'forgot-password' | 'reset-password' | 'verify-email' | 'resend-verification' | 'workspaces' | 'team', Handler>> = {}) {
   window.location.hash = hash
   const api = {
     overview: () => json(200, overview),
@@ -88,11 +94,17 @@ function setup(hash: string, handlers: Partial<Record<'overview' | 'list' | 'lin
     'reset-password': () => json(200, ana),
     'verify-email': () => json(200, ana),
     'resend-verification': () => new Response(null, { status: 204 }),
+    workspaces: () => json(200, [{ id: 1, name: 'Ana', role: 'owner', members: 1, links: 2 }]),
+    team: () => json(200, { members: [{ user_id: 1, name: 'Ana', email: 'ana@exemplo.com', role: 'owner' }], invites: [] }),
     ...handlers,
   }
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const auth = /^\/api\/auth\/(me|login|register|logout|forgot-password|reset-password|verify-email|resend-verification)$/.exec(url)?.[1] as 'me' | undefined
     if (auth) return api[auth]()
+    if (url === '/api/workspaces') return api.workspaces()
+    if (url === '/api/tags' || url.endsWith('/domains')) return json(200, [])
+    if (url.startsWith('/api/audit')) return json(200, { items: [], next_before: null })
+    if (url.startsWith('/api/workspaces/') || url.startsWith('/api/invites/')) return api.team(url, init)
     if (init?.method === 'POST') return api.post()
     if (init?.method === 'PATCH') return api.patch()
     if (init?.method === 'DELETE') return api.delete()
@@ -656,5 +668,201 @@ describe('Senha e confirmação do e-mail', () => {
     setup('#/')
     expect(await screen.findByRole('complementary')).toBeInTheDocument()
     expect(screen.queryByText(/Confirme seu e-mail/)).not.toBeInTheDocument()
+  })
+})
+
+describe('Espaços', () => {
+  const spaces = [
+    { id: 1, name: 'Ana', role: 'owner', members: 1, links: 2 },
+    { id: 7, name: 'Loja', role: 'owner', members: 3, links: 5 },
+  ]
+
+  it('troca de espaço e envia o escolhido em todas as chamadas', async () => {
+    localStorage.clear()
+    const { user, fetchMock } = setup('#/links', { workspaces: () => json(200, spaces) })
+    await user.click(await screen.findByRole('button', { name: /Espaço\s*Ana/ }))
+    await user.click(screen.getByRole('menuitemradio', { name: /Loja/ }))
+
+    expect(await screen.findByRole('button', { name: /Espaço\s*Loja/ })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/')
+    expect(localStorage.getItem('workspace')).toBe('7')
+    const last = fetchMock.mock.calls.at(-1)!
+    expect((last[1]?.headers as Record<string, string>)['X-Workspace-Id']).toBe('7')
+    localStorage.clear()
+  })
+
+  it('volta ao primeiro espaço se o guardado não existe mais', async () => {
+    localStorage.setItem('workspace', '99')
+    setup('#/', { workspaces: () => json(200, spaces) })
+    expect(await screen.findByRole('button', { name: /Espaço\s*Ana/ })).toBeInTheDocument()
+    await vi.waitFor(() => expect(localStorage.getItem('workspace')).toBeNull())
+  })
+})
+
+describe('Equipe e papéis', () => {
+  const viewerSpace = () => json(200, [{ id: 1, name: 'Loja', role: 'viewer', members: 2, links: 2 }])
+
+  it('esconde criar, editar e excluir de quem só pode ver', async () => {
+    setup('#/links', { workspaces: viewerSpace })
+    expect((await screen.findAllByText(/promo/)).length).toBeGreaterThan(0)
+    await screen.findByRole('button', { name: /Espaço\s*Loja/ })
+    expect(screen.queryByRole('link', { name: 'Novo link' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Editar promo/ })).not.toBeInTheDocument()
+  })
+
+  it('convida uma pessoa pelo e-mail', async () => {
+    const calls: { url: string; body: unknown }[] = []
+    const { user } = setup('#/equipe', {
+      team: (url, init) => {
+        if (init?.method === 'POST') {
+          calls.push({ url: url!, body: JSON.parse(init.body as string) })
+          return json(201, { id: 3, email: 'bia@exemplo.com', role: 'viewer', expires_at: '2026-12-20T00:00:00Z' })
+        }
+        return json(200, { members: [{ user_id: 1, name: 'Ana', email: 'ana@exemplo.com', role: 'owner' }], invites: [] })
+      },
+    })
+    await user.type(await screen.findByLabelText('E-mail'), 'bia@exemplo.com')
+    await user.selectOptions(screen.getByLabelText('Papel'), 'viewer')
+    await user.click(screen.getByRole('button', { name: 'Enviar convite' }))
+    expect(await screen.findByText('Convite enviado para bia@exemplo.com.')).toBeInTheDocument()
+    expect(calls).toEqual([{ url: '/api/workspaces/1/invites', body: { email: 'bia@exemplo.com', role: 'viewer' } }])
+  })
+
+  it('aceita um convite e entra no espaço', async () => {
+    localStorage.clear()
+    const { user } = setup('#/convite/token-de-teste-1234567890', {
+      workspaces: () =>
+        json(200, [
+          { id: 1, name: 'Ana', role: 'owner', members: 1, links: 2 },
+          { id: 9, name: 'Loja', role: 'editor', members: 2, links: 0 },
+        ]),
+      team: (url) =>
+        url === '/api/invites/accept'
+          ? json(200, { id: 9, name: 'Loja', role: 'editor', members: 2, links: 0 })
+          : json(200, { workspace: 'Loja', invited_by: 'Bia', email: 'ana@exemplo.com', role: 'editor' }),
+    })
+    expect(await screen.findByRole('heading', { name: 'Convite para Loja' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Aceitar convite' }))
+    await vi.waitFor(() => expect(localStorage.getItem('workspace')).toBe('9'))
+    expect(window.location.hash).toBe('#/')
+    localStorage.clear()
+  })
+
+  it('guarda o convite para depois de entrar', async () => {
+    const { user } = setup('#/convite/token-de-teste-1234567890', {
+      me: unauthorized,
+      team: () => json(200, { workspace: 'Loja', invited_by: 'Bia', email: 'ana@exemplo.com', role: 'editor' }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Entrar ou criar conta' }))
+    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
+    expect(sessionStorage.getItem('pending-invite')).toBe('token-de-teste-1234567890')
+    sessionStorage.clear()
+  })
+})
+
+describe('Atividade', () => {
+  it('descreve o que cada pessoa fez', async () => {
+    const { describe: phrase } = await import('../components/ActivityList')
+    const item = { id: 1, user_name: 'Ana', link_code: 'promo', created_at: '2026-12-01T00:00:00Z' }
+    expect(phrase({ ...item, action: 'link.paused', data: {} })).toBe('pausou /promo')
+    expect(phrase({ ...item, action: 'link.updated', data: { original_url: 'x', max_clicks: 3 } })).toBe(
+      'mudou destino, limite de acessos de /promo',
+    )
+    expect(phrase({ ...item, action: 'member.invited', link_code: null, data: { email: 'bia@x.com', role: 'viewer' } })).toBe(
+      'convidou bia@x.com como leitor',
+    )
+  })
+
+  it('mostra a atividade do espaço com quem fez', async () => {
+    setup('#/atividade')
+    expect(await screen.findByRole('heading', { name: 'Atividade' })).toBeInTheDocument()
+    expect(await screen.findByText('Nenhuma atividade ainda')).toBeInTheDocument()
+  })
+})
+
+describe('Integrações', () => {
+  it('cria uma chave de API e mostra o valor uma única vez', async () => {
+    const { user } = setup('#/integracoes', {
+      team: (url, init) =>
+        init?.method === 'POST'
+          ? json(201, { id: 1, name: 'Planilha', prefix: 'us_ab12cd34', role: 'editor', created_by: 'Ana', created_at: '2026-12-01T00:00:00Z', last_used_at: null, token: 'us_ab12cd34_segredo' })
+          : json(200, /\/(api-keys|webhooks)$/.test(url!) ? [] : {}),
+    })
+    await user.type(await screen.findByLabelText('Nome da chave'), 'Planilha')
+    await user.click(screen.getByRole('button', { name: 'Criar chave' }))
+    expect(await screen.findByText('us_ab12cd34_segredo')).toBeInTheDocument()
+    expect(screen.getByText(/não aparece de novo/)).toBeInTheDocument()
+  })
+})
+
+describe('Webhooks', () => {
+  it('adiciona um webhook com os eventos escolhidos e mostra o segredo', async () => {
+    const sent: unknown[] = []
+    const { user } = setup('#/integracoes', {
+      team: (url, init) => {
+        if (init?.method === 'POST' && url!.endsWith('/webhooks')) {
+          sent.push(JSON.parse(init.body as string))
+          return json(201, { id: 1, url: 'https://exemplo.com/hook', events: ['link.created'], active: true, failures: 0, created_at: '2026-12-01T00:00:00Z', secret: 'whsec_abc' })
+        }
+        return json(200, [])
+      },
+    })
+    await user.type(await screen.findByLabelText('Endereço que recebe'), 'https://exemplo.com/hook')
+    await user.click(screen.getByLabelText('Cada acesso'))
+    await user.click(screen.getByRole('button', { name: 'Adicionar webhook' }))
+    expect(await screen.findByText('whsec_abc')).toBeInTheDocument()
+    expect(sent).toEqual([{ url: 'https://exemplo.com/hook', events: ['link.created'] }])
+  })
+
+  it('mostra o motivo quando o endereço é recusado', async () => {
+    const { user } = setup('#/integracoes', {
+      team: (_url, init) =>
+        init?.method === 'POST'
+          ? json(422, { detail: [{ loc: ['body', 'url'], type: 'value_error', msg: 'Value error, O endereço precisa ser público: a rede interna não é permitida.' }] })
+          : json(200, []),
+    })
+    await user.type(await screen.findByLabelText('Endereço que recebe'), 'http://localhost/x')
+    await user.click(screen.getByRole('button', { name: 'Adicionar webhook' }))
+    expect(await screen.findByText(/a rede interna não é permitida/)).toBeInTheDocument()
+  })
+})
+
+describe('Gestão de links', () => {
+  const tagged = { ...promo, tags: ['instagram'] }
+
+  it('marca links e pausa todos de uma vez', async () => {
+    const bodies: unknown[] = []
+    const { user } = setup('#/links', {
+      post: () => json(200, { updated: 2 }),
+      list: () => json(200, [tagged, old]),
+    })
+    const fetchSpy = vi.mocked(fetch)
+    await user.click(await screen.findByRole('checkbox', { name: 'Marcar promo' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Marcar antigo' }))
+    expect(screen.getByText('2 marcados')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Pausar' }))
+    expect(await screen.findByText('2 links pausados.')).toBeInTheDocument()
+    for (const [url, init] of fetchSpy.mock.calls) if (url === '/api/links/batch') bodies.push(JSON.parse(init!.body as string))
+    expect(bodies).toEqual([{ codes: ['promo', 'antigo'], action: 'pause' }])
+  })
+
+  it('filtra pela tag e mostra as tags de cada link', async () => {
+    const { user } = setup('#/links', { list: () => json(200, [tagged, old]) })
+    expect(await screen.findByText('instagram', { selector: 'li' })).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Filtrar por tag'), 'instagram')
+    expect(screen.queryByText('/antigo')).not.toBeInTheDocument()
+    expect(screen.getByText('/promo')).toBeInTheDocument()
+  })
+
+  it('mostra a lixeira e restaura um link', async () => {
+    const { user, fetchMock } = setup('#/links', {
+      link: () => json(200, [{ ...old, deleted_at: '2026-12-01T00:00:00Z' }]),
+      post: () => json(200, old),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Lixeira' }))
+    expect(await screen.findByRole('heading', { name: 'Lixeira' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Restaurar antigo' }))
+    expect(await screen.findByText('/antigo foi restaurado')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/links/antigo/restore')).toBe(true)
   })
 })

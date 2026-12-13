@@ -5,7 +5,7 @@ import { CopyButton } from './CopyButton'
 import { QrButton } from './QrButton'
 
 export function LinkResult({ link }: { link: Link }) {
-  const url = shortUrl(link.code)
+  const url = shortUrl(link.code, link.domain)
   const saved = link.original_url.length - url.length
 
   return (
@@ -20,7 +20,7 @@ export function LinkResult({ link }: { link: Link }) {
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           <CopyButton key={url} text={url} />
-          <QrButton code={link.code} />
+          <QrButton code={link.code} domain={link.domain} />
           <a href={url} target="_blank" rel="noreferrer" className="btn-quiet max-sm:flex-1">
             <ExternalLink size={16} aria-hidden />
             Abrir

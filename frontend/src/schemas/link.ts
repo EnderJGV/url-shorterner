@@ -43,13 +43,44 @@ export const createLinkFormSchema = (currentExpiry = '') => z.object({
       (v) => v === '' || (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_INTEGER),
       'Use um número inteiro a partir de 1.',
     ),
+  tags: z
+    .string()
+    .refine((v) => splitTags(v).every((tag) => tag.length <= 40), 'Cada tag pode ter até 40 caracteres.')
+    .refine((v) => splitTags(v).length <= 20, 'Use até 20 tags.'),
+  password: z.string().refine((v) => v === '' || (v.length >= 4 && v.length <= 128), 'Use de 4 a 128 caracteres.'),
+  remove_password: z.boolean(),
+  starts_at: z.string(),
+  fallback_url: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || isHttpUrl(v), 'Use um endereço válido, como https://exemplo.com.'),
+  domain: z.string(),
+}).refine((v) => !v.starts_at || !v.expires_at || new Date(v.starts_at) < new Date(v.expires_at), {
+  message: 'O início precisa ser antes da expiração.',
+  path: ['starts_at'],
 })
 
 export const linkFormSchema = createLinkFormSchema()
 
 export type LinkFormValues = z.infer<typeof linkFormSchema>
 
-export const emptyForm: LinkFormValues = { original_url: '', custom_alias: '', expires_at: '', max_clicks: '' }
+export const emptyForm: LinkFormValues = {
+  original_url: '',
+  custom_alias: '',
+  expires_at: '',
+  max_clicks: '',
+  tags: '',
+  password: '',
+  remove_password: false,
+  starts_at: '',
+  fallback_url: '',
+  domain: '',
+}
+
+/** "promo, instagram" vira ["promo", "instagram"], sem repetir. */
+export function splitTags(value: string): string[] {
+  return [...new Set(value.split(',').map((tag) => tag.trim()).filter(Boolean))]
+}
 
 export function toPayload(values: LinkFormValues): CreateLinkPayload {
   return {
@@ -58,6 +89,11 @@ export function toPayload(values: LinkFormValues): CreateLinkPayload {
     // O campo é no horário local; a API exige o fuso
     ...(values.expires_at && { expires_at: new Date(values.expires_at).toISOString() }),
     ...(values.max_clicks && { max_clicks: Number(values.max_clicks) }),
+    ...(values.tags.trim() && { tags: splitTags(values.tags) }),
+    ...(values.password && { password: values.password }),
+    ...(values.starts_at && { starts_at: new Date(values.starts_at).toISOString() }),
+    ...(values.fallback_url.trim() && { fallback_url: normalizeUrl(values.fallback_url) }),
+    ...(values.domain && { domain: values.domain }),
   }
 }
 
@@ -72,14 +108,28 @@ export const toFormValues = (link: Link): LinkFormValues => ({
   custom_alias: '',
   expires_at: link.expires_at ? toLocalInput(link.expires_at) : '',
   max_clicks: link.max_clicks === null ? '' : String(link.max_clicks),
+  tags: link.tags.join(', '),
+  password: '',
+  remove_password: false,
+  starts_at: link.starts_at ? toLocalInput(link.starts_at) : '',
+  fallback_url: link.fallback_url ?? '',
+  domain: link.domain ?? '',
 })
 
 /** Só o que mudou. Campo esvaziado vira `null`, que remove o limite. */
 export function toChanges(values: LinkFormValues, initial: LinkFormValues): LinkChanges {
-  const { original_url, expires_at = null, max_clicks = null } = toPayload(values)
+  const payload = toPayload(values)
+  const { original_url, expires_at = null, max_clicks = null, starts_at = null, fallback_url = null } = payload
+  const changed = (field: keyof LinkFormValues) => values[field] !== initial[field]
   return {
-    ...(values.original_url !== initial.original_url && { original_url }),
-    ...(values.expires_at !== initial.expires_at && { expires_at }),
-    ...(values.max_clicks !== initial.max_clicks && { max_clicks }),
+    ...(changed('original_url') && { original_url }),
+    ...(changed('expires_at') && { expires_at }),
+    ...(changed('max_clicks') && { max_clicks }),
+    ...(changed('tags') && { tags: splitTags(values.tags) }),
+    ...(changed('starts_at') && { starts_at }),
+    ...(changed('fallback_url') && { fallback_url }),
+    ...(changed('domain') && { domain: values.domain || null }),
+    // Senha vazia mantém a atual
+    ...(values.remove_password ? { password: null } : values.password && { password: values.password }),
   }
 }

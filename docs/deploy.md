@@ -7,6 +7,7 @@ O `docker-compose.prod.yml` sobe tudo em um servidor:
 | `web` | [Caddy](https://caddyserver.com/) com a interface já compilada. Emite e renova o certificado HTTPS e encaminha a API e os links curtos |
 | `api` | A API, que aplica as migrações ao iniciar |
 | `db` | PostgreSQL 16, acessível só pela rede interna |
+| `worker` | Entrega os webhooks, apaga dados vencidos e pausa links com destino perigoso |
 | `backup` | Uma cópia do banco por dia em `backups/`, apagando as antigas |
 
 Interface, API e links curtos ficam no mesmo domínio, então não é preciso configurar `CORS_ORIGINS`.
@@ -66,6 +67,27 @@ docker compose -f docker-compose.prod.yml restart api
 ```
 
 Repita uma vez por mês para atualizar a base.
+
+## Destinos perigosos (opcional)
+
+Para recusar links de malware e golpes, defina `SAFE_BROWSING_API_KEY` no `.env` (veja
+[Destinos bloqueados](../README.md#destinos-bloqueados)). Para bloquear domínios por conta própria:
+
+```bash
+docker compose -f docker-compose.prod.yml exec api sh -c 'echo golpe.com >> data/blocklist.txt'
+```
+
+O serviço `worker` verifica uma vez por dia os links ativos e pausa os que passaram a ser perigosos.
+
+## Domínios próprios
+
+Cada espaço pode usar o próprio domínio nos links. Em **Integrações**, cadastre o domínio e, no DNS dele, crie:
+
+- um registro `A` (ou `CNAME`) apontando para a VPS;
+- o registro `TXT` mostrado na tela, que prova que o domínio é seu.
+
+O worker confere o TXT a cada 10 minutos. Depois da verificação, o Caddy emite o certificado HTTPS no primeiro acesso.
+Domínios não verificados não recebem certificado.
 
 ## Atualizar
 

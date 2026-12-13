@@ -36,8 +36,17 @@
   simultâneos.
 - **Registro de acessos:** data, aparelho, região e origem de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
 - **Validação na entrada:** URLs inválidas, datas passadas e aliases reservados são recusados com mensagens claras.
+- **Destinos bloqueados:** links para o próprio encurtador, para domínios da sua lista de bloqueio ou marcados como
+  malware ou golpe pelo Google Safe Browsing são recusados. Veja [Destinos bloqueados](#destinos-bloqueados).
 - **Contas:** cada pessoa entra com e-mail e senha e vê só os próprios links. O e-mail é confirmado por um link, e
   quem esquece a senha recebe um link para criar outra.
+- **Espaços:** separe links por projeto, cliente ou equipe. Cada espaço tem os próprios links e acessos, e a troca
+  fica no menu lateral.
+- **Webhooks:** receba um POST assinado quando um link é criado, editado, excluído ou acessado, com novas tentativas
+  automáticas.
+- **Chaves de API:** use a API em scripts e automações sem login, com uma chave presa a um espaço.
+- **Atividade:** veja quem criou, editou, pausou ou excluiu cada link e quem entrou no espaço.
+- **Equipes:** convide pessoas por e-mail para um espaço, como dono, editor (cria e edita links) ou leitor (só vê).
 - **Dashboard:** acessos por dia, horários de pico, links mais acessados, região com a bandeira de cada país, origem,
   campanha e aparelhos, com comparação ao período anterior.
 - **Período flexível:** atalhos de 7, 30 e 90 dias ou datas escolhidas, no dashboard, nos dados de cada link e na
@@ -48,6 +57,11 @@
 - **Proteção contra abuso:** limite de tentativas de login e de cadastro, de requisições ao painel e de acessos por IP.
 - **Gestão de links:** criar, editar, pausar, excluir, copiar e gerar QR code, com abas por status, busca e ordenação.
   Clicar em um link abre todos os dados dele.
+- **Organização:** tags com filtro, ações em lote (pausar, reativar, marcar e excluir vários) e importação de até 500 links
+  de um CSV.
+- **Lixeira:** links excluídos ficam 30 dias na lixeira e podem ser restaurados com os acessos.
+- **Mais controle por link:** senha, data de início, página alternativa para quando o link estiver indisponível e
+  domínio próprio, como `go.suaempresa.com`, com HTTPS automático.
 - **Destino editável:** troque a URL original sem mudar o link curto nem o QR code já impresso.
 - **Interface web:** painel com menu lateral, tema claro e escuro, pronta para celular.
 - **Documentação interativa:** Swagger UI e ReDoc gerados a partir do código.
@@ -115,7 +129,13 @@ uv run scripts/download_geoip.py
 
 Sem ela, tudo funciona, mas os acessos são gravados sem país, estado e cidade.
 
-**6. Em outro terminal, inicie a interface web**
+**6. Em outro terminal, inicie o worker**, que entrega os webhooks e faz as limpezas periódicas
+
+```bash
+uv run python -m app.worker
+```
+
+**7. Em outro terminal, inicie a interface web**
 
 ```bash
 cd frontend
@@ -161,6 +181,10 @@ docker compose -f docker-compose.prod.yml up -d --build --wait
 | `SMTP_USER` e `SMTP_PASSWORD` | Login no servidor de e-mail, se ele pedir | vazio |
 | `SMTP_FROM` | Remetente dos e-mails | `URL Shortener <nao-responda@localhost>` |
 | `SMTP_TLS` | `starttls` (porta 587), `ssl` (porta 465) ou `none` (Mailpit) | `starttls` |
+| `SHORT_URL_BASE` | Domínio dos links curtos, se for diferente do `APP_URL`. Links para ele são recusados | vazio |
+| `BLOCKLIST_PATH` | Arquivo com os [domínios bloqueados](#destinos-bloqueados) | `data/blocklist.txt` |
+| `SAFE_BROWSING_API_KEY` | Chave da Google Safe Browsing. Vazio: não consulta | vazio |
+| `ALLOW_PRIVATE_WEBHOOKS` | Só para desenvolvimento: aceita webhooks na rede local | `false` |
 | `GEOIP_DB_PATH` | Arquivo com a base de regiões | `data/geoip.mmdb` |
 | `LOCAL_ACCESS_IP` | Só para desenvolvimento: seu IP público, usado na região dos acessos locais | vazio |
 
@@ -202,7 +226,8 @@ Antes de migrar um banco com dados importantes, faça uma cópia com `pg_dump`.
 
 ## API
 
-As rotas em `/api/links` e `/api/stats` exigem login. Para usar o `curl`, entre uma vez e guarde o cookie:
+As rotas em `/api/links` e `/api/stats` exigem login e valem para um espaço: o informado no cabeçalho
+`X-Workspace-Id` (ou em `?workspace=`) ou, sem ele, o primeiro da conta. Para usar o `curl`, entre uma vez e guarde o cookie:
 
 ```bash
 curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-Type: application/json"   -d '{"email": "voce@exemplo.com", "password": "sua-senha"}'
@@ -218,16 +243,75 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `POST` | `/api/auth/reset-password` | Troca a senha com o link do e-mail, sai dos outros aparelhos e já entra |
 | `POST` | `/api/auth/verify-email` | Confirma o e-mail com o link enviado no cadastro |
 | `POST` | `/api/auth/resend-verification` | Envia de novo o link de confirmação |
+| `GET` | `/api/workspaces` | Lista os seus espaços, com o seu papel em cada um |
+| `POST` | `/api/workspaces` | Cria um espaço |
+| `PATCH` | `/api/workspaces/{id}` | Renomeia o espaço (só quem é dono) |
+| `DELETE` | `/api/workspaces/{id}` | Exclui o espaço, com os links e acessos (só quem é dono) |
+| `GET` | `/api/workspaces/{id}/members` | Pessoas do espaço e convites pendentes |
+| `POST` | `/api/workspaces/{id}/invites` | Convida por e-mail, como `owner`, `editor` ou `viewer` (só quem é dono) |
+| `DELETE` | `/api/workspaces/{id}/invites/{invite_id}` | Cancela um convite |
+| `PATCH` | `/api/workspaces/{id}/members/{user_id}` | Troca o papel de alguém. O espaço sempre mantém um dono |
+| `DELETE` | `/api/workspaces/{id}/members/{user_id}` | Remove alguém, ou sai do espaço se for você |
+| `GET` | `/api/workspaces/{id}/api-keys` | Lista as chaves de API ativas (só quem é dono) |
+| `POST` | `/api/workspaces/{id}/api-keys` | Cria uma chave, `editor` ou `viewer`. O valor aparece só nesta resposta |
+| `DELETE` | `/api/workspaces/{id}/api-keys/{key_id}` | Revoga a chave |
+| `GET` | `/api/workspaces/{id}/webhooks` | Lista os webhooks (só quem é dono) |
+| `POST` | `/api/workspaces/{id}/webhooks` | Cria um webhook. O segredo da assinatura aparece só nesta resposta |
+| `PATCH` | `/api/workspaces/{id}/webhooks/{webhook_id}` | Muda o endereço, os eventos ou desativa. Reativar zera as falhas |
+| `DELETE` | `/api/workspaces/{id}/webhooks/{webhook_id}` | Exclui o webhook |
+| `POST` | `/api/workspaces/{id}/webhooks/{webhook_id}/test` | Envia um evento `ping` na hora e devolve o resultado |
+| `GET` | `/api/workspaces/{id}/webhooks/{webhook_id}/deliveries` | As 20 entregas mais recentes |
+| `GET` | `/api/invites/{token}` | Mostra o convite (espaço, quem convidou e o papel). Não exige login |
+| `POST` | `/api/invites/accept` | Aceita o convite. Exige estar conectado com o e-mail convidado |
 | `POST` | `/api/links` | Cria um link curto |
-| `GET` | `/api/links` | Lista os seus links, do mais novo para o mais antigo |
+| `GET` | `/api/links` | Lista os links, do mais novo para o mais antigo. Com `tag`, só os da tag; com `trash=true`, os da lixeira |
 | `GET` | `/api/links/{code}` | Mostra o status e os cliques, sem contar como acesso |
 | `PATCH` | `/api/links/{code}` | Edita, pausa ou reativa um link |
-| `DELETE` | `/api/links/{code}` | Exclui o link e os acessos dele |
+| `DELETE` | `/api/links/{code}` | Manda o link para a lixeira. Com `permanent=true`, apaga de vez um link da lixeira |
+| `POST` | `/api/links/{code}/restore` | Tira o link da lixeira |
+| `POST` | `/api/links/bulk` | Cria até 500 links. Cada item volta com o código ou o erro |
+| `POST` | `/api/links/batch` | A mesma ação em vários links: `pause`, `resume`, `delete`, `restore`, `purge`, `add_tag` ou `remove_tag` |
+| `GET` | `/api/tags` | Tags do espaço, com quantos links cada uma tem |
+| `PATCH` | `/api/tags/{id}` | Renomeia a tag ou troca a cor |
+| `DELETE` | `/api/tags/{id}` | Tira a tag de todos os links |
+| `GET` | `/api/workspaces/{id}/domains` | Domínios próprios, com o registro TXT de verificação |
+| `POST` | `/api/workspaces/{id}/domains` | Cadastra um domínio (só quem é dono) |
+| `POST` | `/api/workspaces/{id}/domains/{domain_id}/verify` | Confere o registro TXT agora |
+| `DELETE` | `/api/workspaces/{id}/domains/{domain_id}` | Remove o domínio. Os links continuam no domínio padrão |
 | `GET` | `/api/links/{code}/stats` | Acessos de um link por dia, aparelho, região, origem e campanha |
 | `GET` | `/api/stats` | Acessos de todos os seus links somados, com os mais acessados |
+| `GET` | `/api/audit` | Atividade do espaço, da mais recente para a mais antiga. Com `code`, só a de um link; continue com `before` |
 | `GET` | `/api/clicks.csv` | Baixa os acessos do período. Com `code`, só os de um link |
 | `GET` | `/api/health` | Mostra se a API e o banco estão funcionando. Não exige login |
 | `GET` | `/{code}` | Redireciona para a URL original |
+
+### Chaves de API
+
+Para scripts e automações, crie uma chave em **Integrações** e envie no cabeçalho `Authorization`, sem cookie:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/links \n  -H "Authorization: Bearer us_ab12cd34_..." \n  -H "Content-Type: application/json" \n  -d '{"original_url": "https://example.com"}'
+```
+
+A chave vale para as rotas de links, acessos, atividade e CSV de um único espaço, com no máximo o papel de quem a
+criou. Ela não acessa a conta nem gerencia espaços e equipes. As ações aparecem na atividade em nome de quem criou a
+chave.
+
+### Webhooks
+
+Cada evento escolhido (`link.created`, `link.updated`, `link.deleted` ou `click.created`) vira um `POST` com JSON:
+
+```json
+{"event": "link.created", "created_at": "2026-12-13T18:00:00+00:00", "data": {"code": "promo", "original_url": "https://example.com/", ...}}
+```
+
+- **Assinatura:** o cabeçalho `X-Signature` traz `sha256=` e o HMAC-SHA256 do corpo com o segredo do webhook. Compare
+  com o que você calcular antes de confiar no conteúdo.
+- **Entrega:** feita pelo worker (`uv run python -m app.worker`), com até 8 tentativas e espera crescente entre elas.
+  Depois de 5 eventos seguidos sem entrega, o webhook é desativado.
+- **Rede interna:** endereços como `localhost`, `10.x` e `192.168.x` são recusados. Para testar no seu computador, use
+  `ALLOW_PRIVATE_WEBHOOKS=true`.
+- **Privacidade:** `click.created` traz o aparelho, a região, a origem e as UTMs, nunca o IP.
 
 ### Criar um link
 
@@ -268,6 +352,11 @@ Resposta `201 Created`:
 | `custom_alias` | não | 3 a 20 letras, números, `_` ou `-`. Nomes como `docs` e `links` são reservados |
 | `expires_at` | não | Data futura com fuso, como `2099-12-31T23:59:59-03:00` |
 | `max_clicks` | não | Inteiro maior que 0 |
+| `tags` | não | Até 20 nomes, de até 40 caracteres. Tags novas são criadas no espaço |
+| `password` | não | De 4 a 128 caracteres. Quem acessar precisa digitar a senha |
+| `starts_at` | não | Antes desta data, o link responde que ainda não está disponível |
+| `fallback_url` | não | Para onde vai quem acessa o link pausado, expirado ou antes do início |
+| `domain` | não | Um domínio próprio já verificado do espaço |
 
 ### Consultar um link
 
@@ -308,6 +397,26 @@ A resposta traz `total`, `period_total`, `previous_total` (o período anterior, 
 `campaigns`. Nas listas, nulo reúne os acessos sem aquela informação. Os aparelhos são estimados pelo user agent, e
 `bot` reúne robôs e prévias automáticas de link, como as do WhatsApp.
 
+### Destinos bloqueados
+
+Ao criar um link ou trocar o destino, a API recusa com `422`:
+
+- **O próprio encurtador**, para um link não apontar para outro e criar um loop. O domínio vem de `APP_URL`,
+  `SHORT_URL_BASE` e do endereço da própria API.
+- **Domínios da lista de bloqueio**, no arquivo `BLOCKLIST_PATH`, incluindo os subdomínios. Um domínio por linha, e `#`
+  começa um comentário. O arquivo é relido sozinho quando muda.
+- **Endereços de malware e golpes**, se `SAFE_BROWSING_API_KEY` estiver definida. Crie a chave no
+  [Google Cloud](https://developers.google.com/safe-browsing/v4/get-started). Se o Google não responder, o link é aceito,
+  para o painel não travar. A Safe Browsing é gratuita só para uso não comercial; para uso comercial, o Google
+  oferece a [Web Risk API](https://cloud.google.com/web-risk).
+
+Um destino pode virar perigoso depois de criado. O worker pausa esses links uma vez por dia. Para verificar na hora:
+
+```bash
+uv run scripts/check_links.py            # pausa e lista os links
+uv run scripts/check_links.py --dry-run  # só lista
+```
+
 ### Limites
 
 | O quê | Limite |
@@ -331,6 +440,7 @@ Abra <http://127.0.0.1:8000/meu-link> no navegador. A API responde com `307 Temp
 | Status | Motivo |
 |---|---|
 | `401 Unauthorized` | Falta entrar, ou o e-mail ou a senha estão errados |
+| `403 Forbidden` | O espaço não é seu, ou o seu papel não permite a ação (leitores só veem) |
 | `404 Not Found` | O código não existe ou é de outra conta |
 | `409 Conflict` | O código ou o e-mail já está em uso |
 | `410 Gone` | O link está pausado ou expirou por data ou cliques |

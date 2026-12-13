@@ -1,5 +1,7 @@
+import { ActivityList } from '../components/ActivityList'
+import { Panel } from '../components/Panel'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CalendarClock, CalendarPlus, ExternalLink, MousePointerClick, SearchX, Sigma } from 'lucide-react'
+import { ArrowLeft, CalendarClock, CalendarPlus, ExternalLink, History, MousePointerClick, SearchX, Sigma } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, getLink, getLinkStats, type StatsPeriod } from '../api/links'
 import { CampaignButton } from '../components/CampaignButton'
@@ -27,6 +29,7 @@ export function LinkPage({ code }: { code: string }) {
   })
   const missing = link.error instanceof ApiError && link.error.status === 404
 
+  const domain = link.data?.domain
   return (
     <>
       <a href={routes.links} className="text-muted hover:text-ink inline-flex items-center gap-1.5 text-sm font-medium">
@@ -48,10 +51,10 @@ export function LinkPage({ code }: { code: string }) {
         </div>
         {!missing && (
           <div className="flex flex-wrap gap-2 max-sm:w-full">
-            <CopyButton text={shortUrl(code)} />
-            <QrButton code={code} />
-            <CampaignButton code={code} />
-            <a href={shortUrl(code)} target="_blank" rel="noreferrer" className="btn-quiet max-sm:flex-1">
+            <CopyButton text={shortUrl(code, domain)} />
+            <QrButton code={code} domain={domain} />
+            <CampaignButton code={code} domain={domain} />
+            <a href={shortUrl(code, domain)} target="_blank" rel="noreferrer" className="btn-quiet max-sm:flex-1">
               <ExternalLink size={16} aria-hidden />
               Abrir
             </a>
@@ -104,6 +107,11 @@ export function LinkPage({ code }: { code: string }) {
               </>
             )}
           </QueryView>
+          <div className="mt-6">
+            <Panel title="Histórico" icon={History}>
+              <ActivityList code={code} limit={10} />
+            </Panel>
+          </div>
         </>
       )}
     </>

@@ -7,6 +7,7 @@ import { ApiError, createLink, type Link, type LinkField } from '../api/links'
 import { displayUrl, shortUrl } from '../config'
 import { emptyForm, linkFormSchema, toPayload, type LinkFormValues } from '../schemas/link'
 import { Field } from './Field'
+import { LinkExtraFields } from './LinkExtraFields'
 
 export function LinkForm({ onCreated }: { onCreated: (link: Link) => void }) {
   const [showOptions, setShowOptions] = useState(false)
@@ -36,7 +37,7 @@ export function LinkForm({ onCreated }: { onCreated: (link: Link) => void }) {
   const onSubmit = handleSubmit(
     (values) => mutation.mutate(toPayload(values)),
     (invalid) => {
-      if (invalid.custom_alias || invalid.expires_at || invalid.max_clicks) setShowOptions(true)
+      if (Object.keys(invalid).some((name) => name !== 'original_url')) setShowOptions(true)
     },
   )
 
@@ -128,6 +129,7 @@ export function LinkForm({ onCreated }: { onCreated: (link: Link) => void }) {
           >
             <input {...field('max_clicks')} type="text" inputMode="numeric" autoComplete="off" className="field" />
           </Field>
+          <LinkExtraFields register={register} errors={errors} />
         </div>
       </div>
 

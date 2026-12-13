@@ -1,3 +1,10 @@
+# Domínios próprios dos espaços: o certificado só é emitido se a API disser que o domínio foi verificado
+{
+	on_demand_tls {
+		ask http://api:8000/api/domains/allowed
+	}
+}
+
 # Com um domínio em SITE_ADDRESS, o Caddy obtém e renova o certificado HTTPS sozinho.
 # Em "localhost", usa um certificado local (o navegador avisa que não é confiável).
 {$SITE_ADDRESS:localhost} {
@@ -39,4 +46,13 @@
 	handle {
 		reverse_proxy api:8000
 	}
+}
+
+# Qualquer outro domínio apontado para a VPS: só links curtos, com HTTPS sob demanda
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	reverse_proxy api:8000
 }

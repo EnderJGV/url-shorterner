@@ -8,7 +8,7 @@ import { Field } from './Field'
 const SUGGESTIONS = ['instagram', 'whatsapp', 'facebook', 'email', 'tiktok', 'youtube', 'linkedin']
 
 /** Monta variações do link curto com UTM, para saber de onde veio cada acesso. */
-export function CampaignButton({ code }: { code: string }) {
+export function CampaignButton({ code, domain }: { code: string; domain?: string | null }) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -16,15 +16,15 @@ export function CampaignButton({ code }: { code: string }) {
         <Megaphone size={16} aria-hidden />
         Campanha
       </button>
-      {open && <CampaignDialog code={code} onClose={() => setOpen(false)} />}
+      {open && <CampaignDialog code={code} domain={domain} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
-function CampaignDialog({ code, onClose }: { code: string; onClose: () => void }) {
+function CampaignDialog({ code, domain, onClose }: { code: string; domain?: string | null; onClose: () => void }) {
   const [values, setValues] = useState({ source: '', medium: '', campaign: '' })
   const ready = values.source.trim() !== ''
-  const url = campaignUrl(code, values)
+  const url = campaignUrl(code, values, domain)
 
   const field = (name: keyof typeof values) => ({
     id: `utm-${name}`,
