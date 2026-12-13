@@ -15,7 +15,7 @@ from app.database import get_db
 from app.geo import get_reader
 from app.ratelimit import client_ip, hit
 from app.routers import admin, auth
-from app.services import count_clicks, get_link_or_404, link_status, register_click
+from app.services import claim_click, get_link_or_404, link_status, register_click
 from app.traffic import add_campaign, describe_visit
 
 # Sem isto, o navegador poderia guardar a resposta e ignorar uma edição ou reativação do link
@@ -68,15 +68,17 @@ def redirect_to_url(
 ):
     hit(f"redirect:{client_ip(request)}", REDIRECT_LIMIT_PER_MINUTE, timedelta(minutes=1))
     link = get_link_or_404(code, db)
-    clicks = count_clicks(link, db) if link.max_clicks is not None else 0
-    state = link_status(link, clicks)
+    limited = link.max_clicks is not None
+    state = link_status(link, link.click_count)
+    if state == "active" and limited and not claim_click(link, db):
+        state = "expired"  # outro acesso levou o último clique
     if state != "active":
         detail = "Este link está pausado." if state == "paused" else "Este link expirou."
         raise HTTPException(status_code=status.HTTP_410_GONE, detail=detail, headers=NO_STORE)
 
     visit = describe_visit(request.headers, request.query_params, link.original_url, request.url.hostname)
     ip = request.client.host if request.client else None
-    background_tasks.add_task(register_click, link.id, ip, visit)
+    background_tasks.add_task(register_click, link.id, ip, visit, counted=limited)
     return RedirectResponse(
         url=add_campaign(link.original_url, request.query_params), status_code=status.HTTP_307_TEMPORARY_REDIRECT, headers=NO_STORE
     )

@@ -158,3 +158,30 @@ def test_click_on_deleted_link_is_ignored(client):
 def test_edit_and_delete_unknown_code_return_404(client):
     assert client.patch("/api/links/nada", json={}).status_code == 404
     assert client.delete("/api/links/nada").status_code == 404
+
+
+def test_max_clicks_is_exact_with_simultaneous_accesses(client):
+    """Antes, acessos simultâneos podiam passar um pouco do limite."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    create(client, custom_alias="disputado", max_clicks=5)
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        codes = list(pool.map(lambda _: client.get("/disputado").status_code, range(20)))
+    assert codes.count(307) == 5
+    assert codes.count(410) == 15
+    assert client.get("/api/links/disputado").json()["clicks"] == 5
+
+
+def test_click_count_survives_migration_from_existing_logs(client):
+    from alembic import command
+    from alembic.config import Config
+
+    from app.config import BASE_DIR
+
+    create(client, custom_alias="contado")
+    for _ in range(3):
+        client.get("/contado")
+    config = Config(BASE_DIR / "alembic.ini")
+    command.downgrade(config, "0005")
+    command.upgrade(config, "head")
+    assert client.get("/api/links/contado").json()["clicks"] == 3
