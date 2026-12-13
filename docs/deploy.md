@@ -31,9 +31,22 @@ No `.env`, mude pelo menos:
 DB_PASSWORD=uma-senha-longa-e-aleatoria   # openssl rand -base64 32
 SITE_ADDRESS=encurta.exemplo.com
 ALLOW_SIGNUP=true                         # mude para false depois de criar as contas
+
+# E-mail, para a confirmação de conta e a recuperação de senha
+SMTP_HOST=smtp.seu-provedor.com
+SMTP_PORT=587
+SMTP_TLS=starttls
+SMTP_USER=usuario
+SMTP_PASSWORD=senha
+SMTP_FROM=URL Shortener <nao-responda@exemplo.com>
 ```
 
-`COOKIE_SECURE`, `DB_HOST` e `LOCAL_ACCESS_IP` já são ajustados pelo compose de produção.
+Qualquer provedor com SMTP serve: Resend, Brevo, Amazon SES, Mailgun ou o próprio Gmail, com uma senha de app. Para os
+e-mails não caírem no spam, configure no DNS do domínio do remetente os registros SPF e DKIM que o provedor indicar.
+Sem `SMTP_HOST`, nenhum e-mail é enviado: eles só aparecem em `docker compose -f docker-compose.prod.yml logs api`.
+
+`COOKIE_SECURE`, `DB_HOST` e `LOCAL_ACCESS_IP` já são ajustados pelo compose de produção. `APP_URL`, usado nos links dos
+e-mails, vem de `SITE_ADDRESS`.
 
 ## 3. Suba
 

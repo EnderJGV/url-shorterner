@@ -36,7 +36,8 @@
   simultâneos.
 - **Registro de acessos:** data, aparelho, região e origem de cada clique, gravados depois da resposta para não atrasar o redirecionamento.
 - **Validação na entrada:** URLs inválidas, datas passadas e aliases reservados são recusados com mensagens claras.
-- **Contas:** cada pessoa entra com e-mail e senha e vê só os próprios links.
+- **Contas:** cada pessoa entra com e-mail e senha e vê só os próprios links. O e-mail é confirmado por um link, e
+  quem esquece a senha recebe um link para criar outra.
 - **Dashboard:** acessos por dia, horários de pico, links mais acessados, região com a bandeira de cada país, origem,
   campanha e aparelhos, com comparação ao período anterior.
 - **Período flexível:** atalhos de 7, 30 e 90 dias ou datas escolhidas, no dashboard, nos dados de cada link e na
@@ -93,6 +94,9 @@ docker compose up -d --wait
 ```
 
 Na primeira vez, o banco é criado com as credenciais do `.env`. As tabelas são criadas pela API, no próximo passo.
+
+O mesmo comando sobe o [Mailpit](https://mailpit.axllent.org/), que recebe os e-mails da aplicação sem enviá-los de
+verdade. Para ler os e-mails de confirmação e de nova senha, abra <http://localhost:8025>.
 
 **4. Instale as dependências e inicie a API**
 
@@ -151,6 +155,12 @@ docker compose -f docker-compose.prod.yml up -d --build --wait
 | `COOKIE_SECURE` | Use `true` quando o site estiver em HTTPS | `false` |
 | `ALLOW_SIGNUP` | `false` impede a criação de novas contas | `true` |
 | `RATE_LIMIT_ENABLED` | `false` desliga os [limites](#limites). Não use em produção | `true` |
+| `APP_URL` | Endereço da interface, usado nos links enviados por e-mail | `http://localhost:5173` |
+| `SMTP_HOST` | Servidor de e-mail. Vazio: os e-mails só aparecem no log da API | vazio |
+| `SMTP_PORT` | Porta do servidor de e-mail | `587` |
+| `SMTP_USER` e `SMTP_PASSWORD` | Login no servidor de e-mail, se ele pedir | vazio |
+| `SMTP_FROM` | Remetente dos e-mails | `URL Shortener <nao-responda@localhost>` |
+| `SMTP_TLS` | `starttls` (porta 587), `ssl` (porta 465) ou `none` (Mailpit) | `starttls` |
 | `GEOIP_DB_PATH` | Arquivo com a base de regiões | `data/geoip.mmdb` |
 | `LOCAL_ACCESS_IP` | Só para desenvolvimento: seu IP público, usado na região dos acessos locais | vazio |
 
@@ -203,7 +213,11 @@ curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/login   -H "Content-T
 | `POST` | `/api/auth/register` | Cria a conta e já entra |
 | `POST` | `/api/auth/login` | Entra |
 | `POST` | `/api/auth/logout` | Sai |
-| `GET` | `/api/auth/me` | Mostra quem está conectado |
+| `GET` | `/api/auth/me` | Mostra quem está conectado e se o e-mail já foi confirmado |
+| `POST` | `/api/auth/forgot-password` | Envia o link para criar uma nova senha. Responde igual se o e-mail não tiver conta |
+| `POST` | `/api/auth/reset-password` | Troca a senha com o link do e-mail, sai dos outros aparelhos e já entra |
+| `POST` | `/api/auth/verify-email` | Confirma o e-mail com o link enviado no cadastro |
+| `POST` | `/api/auth/resend-verification` | Envia de novo o link de confirmação |
 | `POST` | `/api/links` | Cria um link curto |
 | `GET` | `/api/links` | Lista os seus links, do mais novo para o mais antigo |
 | `GET` | `/api/links/{code}` | Mostra o status e os cliques, sem contar como acesso |
@@ -440,10 +454,6 @@ erDiagram
 └── pyproject.toml        # Dependências
 ```
 
-### Limitações conhecidas
-
-- Não há recuperação de senha por e-mail. Use `uv run scripts/reset_password.py voce@exemplo.com`.
-
 ## Roadmap
 
 - [x] Alias personalizado
@@ -460,6 +470,7 @@ erDiagram
 - [x] Exportação em CSV
 - [x] Período personalizado nos gráficos
 - [x] Limite de tentativas de login e de requisições
+- [x] Recuperação de senha e confirmação do e-mail
 - [ ] Cache de redirecionamentos
 - [x] Imagem Docker da API e deploy
 
