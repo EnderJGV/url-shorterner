@@ -177,7 +177,7 @@ function InviteForm({ workspace, onInvited }: { workspace: Workspace; onInvited:
         <UserPlus size={18} aria-hidden className="text-accent" /> Convidar pessoa
       </h2>
       <div className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="min-w-56 flex-1 space-y-1.5">
+        <label className="min-w-56 flex-1 flex flex-col gap-1.5">
           <span className="text-sm font-medium">E-mail</span>
           <input
             type="email"
@@ -190,7 +190,7 @@ function InviteForm({ workspace, onInvited }: { workspace: Workspace; onInvited:
             className="field"
           />
         </label>
-        <label className="space-y-1.5">
+        <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Papel</span>
           <select value={role} onChange={(event) => setRole(event.target.value as Role)} className="field w-auto">
             {ROLES.map((option) => (

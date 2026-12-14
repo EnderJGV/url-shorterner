@@ -56,11 +56,11 @@ export function ApiKeysPanel({ workspace }: { workspace: Workspace }) {
       )}
 
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-        <label className="min-w-48 flex-1 space-y-1.5">
+        <label className="min-w-48 flex-1 flex flex-col gap-1.5">
           <span className="text-sm font-medium">Nome da chave</span>
           <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="Ex.: Planilha de campanhas" className="field" />
         </label>
-        <label className="space-y-1.5">
+        <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Permissão</span>
           <select value={role} onChange={(event) => setRole(event.target.value as Role)} className="field w-auto">
             <option value="editor">Criar e editar links</option>

@@ -209,6 +209,17 @@ cd frontend && npm test        # interface
 
 Os testes da API criam e usam um banco separado, `<DB_NAME>_test`, sem tocar nos seus dados.
 
+Os testes de ponta a ponta abrem o app no Chromium, no computador e no celular, com o banco rodando:
+
+```bash
+cd frontend
+npx playwright install chromium   # uma vez
+npm run e2e
+```
+
+Eles sobem a própria API (porta 8011) e o build da interface (porta 5174), sem mexer no que você já tem rodando, e
+usam o mesmo banco de testes da API.
+
 ### Migrações
 
 As tabelas são versionadas com [Alembic](https://alembic.sqlalchemy.org/). Depois de mudar `src/app/models.py`:

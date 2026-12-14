@@ -146,7 +146,7 @@ function NameForm({ initial, submit, pending, error, label }: {
   }
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <label className="block space-y-1.5">
+      <label className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Nome do espaço</span>
         <input
           value={name}

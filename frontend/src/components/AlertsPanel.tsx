@@ -63,18 +63,18 @@ export function AlertsPanel({ code }: { code: string }) {
       </QueryView>
       {canEdit && (
         <form onSubmit={submit} className="border-line mt-4 flex flex-wrap items-end gap-2 border-t pt-4">
-          <label className="space-y-1.5">
+          <label className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">Avisar</span>
             <select value={kind} onChange={(event) => setKind(event.target.value as Alert['kind'])} className="field h-10 w-auto text-sm">
               <option value="clicks_over">ao passar de N acessos</option>
               <option value="expiring_soon">N horas antes de expirar</option>
             </select>
           </label>
-          <label className="w-24 space-y-1.5">
+          <label className="w-24 flex flex-col gap-1.5">
             <span className="text-sm font-medium">N</span>
             <input value={threshold} onChange={(event) => setThreshold(event.target.value)} inputMode="numeric" className="field h-10 text-sm" aria-invalid={!valid} />
           </label>
-          <label className="space-y-1.5">
+          <label className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">Por</span>
             <select value={channel} onChange={(event) => setChannel(event.target.value as Alert['channel'])} className="field h-10 w-auto text-sm">
               <option value="email">E-mail</option>

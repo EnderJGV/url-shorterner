@@ -45,7 +45,7 @@ export function DomainsPanel({ workspace }: { workspace: Workspace }) {
         servidor (registro A ou CNAME) e crie o registro TXT mostrado abaixo. O HTTPS é emitido sozinho depois da verificação.
       </p>
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-        <label className="min-w-56 flex-1 space-y-1.5">
+        <label className="min-w-56 flex-1 flex flex-col gap-1.5">
           <span className="text-sm font-medium">Domínio</span>
           <input
             value={hostname}
