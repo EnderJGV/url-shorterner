@@ -615,8 +615,17 @@ erDiagram
 - [x] Período personalizado nos gráficos
 - [x] Limite de tentativas de login e de requisições
 - [x] Recuperação de senha e confirmação do e-mail
-- [ ] Cache de redirecionamentos
 - [x] Imagem Docker da API e deploy
+- [x] Bloqueio de destinos perigosos
+- [x] Espaços, equipes com papéis, convites e registro de atividade
+- [x] Chaves de API, webhooks, CLI e extensão de navegador
+- [x] Tags, lixeira, criação em massa, ações em lote, senha, agendamento e domínios próprios
+- [x] Destino por aparelho, sistema, país e idioma, teste A/B e prévia para redes sociais
+- [x] Visitantes únicos, navegadores, mapa-múndi, comparação de links, alertas e relatório semanal
+- [x] QR code personalizado, PWA, atalhos de teclado e inglês
+- [x] Testes de ponta a ponta, logs em JSON e métricas para o Prometheus
+- [ ] Cache de redirecionamentos (hoje cada acesso já grava no banco; um cache só valeria com muito tráfego)
+- [ ] Traduzir para o inglês o restante da interface
 
 ## Solução de problemas
 
