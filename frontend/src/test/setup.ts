@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
-import { afterEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
+import { setLocale } from '../i18n'
 
 // O jsdom não implementa rolagem. Navegadores novos devolvem uma Promise
 window.scrollTo = (() => Promise.resolve()) as typeof window.scrollTo
@@ -12,6 +13,9 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   this.open = false
 }
+
+// Os testes conferem os textos em português, qualquer que seja o idioma do jsdom
+beforeEach(() => setLocale('pt-BR'))
 
 afterEach(() => {
   cleanup()

@@ -70,7 +70,11 @@
 - **Mais controle por link:** senha, data de início, página alternativa para quando o link estiver indisponível e
   domínio próprio, como `go.suaempresa.com`, com HTTPS automático.
 - **Destino editável:** troque a URL original sem mudar o link curto nem o QR code já impresso.
-- **Interface web:** painel com menu lateral, tema claro e escuro, pronta para celular.
+- **Interface web:** painel com menu lateral, tema claro e escuro, pronta para celular. Pode ser instalada como app
+  (PWA) e tem atalhos de teclado: `n` cria um link, `/` busca, `g d` e `g l` navegam e `?` mostra todos.
+- **Idiomas:** português e inglês, escolhidos pelo navegador ou no menu lateral. A tradução cobre o menu, as telas de
+  entrada, o dashboard, a lista de links e as mensagens de erro da API; o resto ainda aparece em português. Para traduzir
+  mais, acrescente o texto em `frontend/src/locales/en.ts` e use `t('texto')` no componente.
 - **Documentação interativa:** Swagger UI e ReDoc gerados a partir do código.
 - **Pronto para publicar:** imagens Docker, HTTPS automático com Caddy e cópia diária do banco. Veja
   [Publicar](#publicar).
@@ -191,6 +195,8 @@ docker compose -f docker-compose.prod.yml up -d --build --wait
 | `SHORT_URL_BASE` | Domínio dos links curtos, se for diferente do `APP_URL`. Links para ele são recusados | vazio |
 | `BLOCKLIST_PATH` | Arquivo com os [domínios bloqueados](#destinos-bloqueados) | `data/blocklist.txt` |
 | `SAFE_BROWSING_API_KEY` | Chave da Google Safe Browsing. Vazio: não consulta | vazio |
+| `LOG_FORMAT` | `json` grava uma linha JSON por evento, com o `request_id` da requisição | vazio |
+| `METRICS_TOKEN` | Libera `/metrics` (Prometheus) para quem enviar `Authorization: Bearer <token>` | vazio |
 | `ALLOW_PRIVATE_WEBHOOKS` | Só para desenvolvimento: aceita webhooks na rede local | `false` |
 | `GEOIP_DB_PATH` | Arquivo com a base de regiões | `data/geoip.mmdb` |
 | `LOCAL_ACCESS_IP` | Só para desenvolvimento: seu IP público, usado na região dos acessos locais | vazio |
@@ -205,6 +211,17 @@ cd frontend && npm test        # interface
 ```
 
 Os testes da API criam e usam um banco separado, `<DB_NAME>_test`, sem tocar nos seus dados.
+
+Os testes de ponta a ponta abrem o app no Chromium, no computador e no celular, com o banco rodando:
+
+```bash
+cd frontend
+npx playwright install chromium   # uma vez
+npm run e2e
+```
+
+Eles sobem a própria API (porta 8011) e o build da interface (porta 5174), sem mexer no que você já tem rodando, e
+usam o mesmo banco de testes da API.
 
 ### Migrações
 
@@ -598,8 +615,17 @@ erDiagram
 - [x] Período personalizado nos gráficos
 - [x] Limite de tentativas de login e de requisições
 - [x] Recuperação de senha e confirmação do e-mail
-- [ ] Cache de redirecionamentos
 - [x] Imagem Docker da API e deploy
+- [x] Bloqueio de destinos perigosos
+- [x] Espaços, equipes com papéis, convites e registro de atividade
+- [x] Chaves de API, webhooks, CLI e extensão de navegador
+- [x] Tags, lixeira, criação em massa, ações em lote, senha, agendamento e domínios próprios
+- [x] Destino por aparelho, sistema, país e idioma, teste A/B e prévia para redes sociais
+- [x] Visitantes únicos, navegadores, mapa-múndi, comparação de links, alertas e relatório semanal
+- [x] QR code personalizado, PWA, atalhos de teclado e inglês
+- [x] Testes de ponta a ponta, logs em JSON e métricas para o Prometheus
+- [ ] Cache de redirecionamentos (hoje cada acesso já grava no banco; um cache só valeria com muito tráfego)
+- [ ] Traduzir para o inglês o restante da interface
 
 ## Solução de problemas
 

@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     # Só para desenvolvimento: deixa webhooks apontarem para a rede local (localhost, 192.168...)
     allow_private_webhooks: bool = False
 
+    # json: uma linha JSON por evento, com request_id. Vazio: o formato normal do Uvicorn
+    log_format: str = ""
+    # Libera /metrics (Prometheus) para quem enviar Authorization: Bearer <token>. Vazio: desligado
+    metrics_token: str = ""
+
     # false desliga o limite de tentativas e de requisições (não use em produção)
     rate_limit_enabled: bool = True
 

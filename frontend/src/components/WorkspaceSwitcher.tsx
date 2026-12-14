@@ -1,3 +1,4 @@
+import { useT } from '../i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, Plus, Settings } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
@@ -29,6 +30,7 @@ export function useCanEdit() {
 
 /** Menu para trocar de espaço, criar um novo e abrir as configurações do atual. */
 export function WorkspaceSwitcher() {
+  const t = useT()
   const queryClient = useQueryClient()
   const workspaces = useWorkspaces()
   const selected = useWorkspaceId()
@@ -83,7 +85,7 @@ export function WorkspaceSwitcher() {
           {current.name[0]}
         </span>
         <span className="min-w-0 flex-1 leading-tight">
-          <span className="text-sidebar-muted block text-[0.7rem] font-semibold tracking-wider uppercase">Espaço</span>
+          <span className="text-sidebar-muted block text-[0.7rem] font-semibold tracking-wider uppercase">{t('Espaço')}</span>
           <span className="block truncate text-sm font-medium">{current.name}</span>
         </span>
         <ChevronsUpDown size={16} aria-hidden className="text-sidebar-muted shrink-0" />
@@ -108,7 +110,7 @@ export function WorkspaceSwitcher() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{workspace.name}</span>
                 <span className="text-sidebar-muted block text-xs">
-                  {ROLE_LABELS[workspace.role]} · {workspace.links} {workspace.links === 1 ? 'link' : 'links'}
+                  {t(ROLE_LABELS[workspace.role])} · {workspace.links} {workspace.links === 1 ? 'link' : 'links'}
                 </span>
               </span>
               {workspace.id === current.id && <Check size={16} aria-hidden className="text-chart-on-dark shrink-0" />}
@@ -116,11 +118,11 @@ export function WorkspaceSwitcher() {
           ))}
           <div className="bg-sidebar-line my-1.5 h-px" />
           <button type="button" role="menuitem" onClick={() => (setOpen(false), setDialog('create'))} className={ITEM}>
-            <Plus size={16} aria-hidden /> Novo espaço
+            <Plus size={16} aria-hidden /> {t('Novo espaço')}
           </button>
           {current.role === 'owner' && (
             <button type="button" role="menuitem" onClick={() => (setOpen(false), setDialog('settings'))} className={ITEM}>
-              <Settings size={16} aria-hidden /> Configurações do espaço
+              <Settings size={16} aria-hidden /> {t('Configurações do espaço')}
             </button>
           )}
         </div>
@@ -146,7 +148,7 @@ function NameForm({ initial, submit, pending, error, label }: {
   }
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <label className="block space-y-1.5">
+      <label className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Nome do espaço</span>
         <input
           value={name}

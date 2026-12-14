@@ -24,6 +24,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { useForm } from 'react-hook-form'
 import { forgotPassword, login, register as createAccount } from '../api/auth'
 import { Field } from '../components/Field'
+import { useT } from '../i18n'
 import { ShortenIllustration } from '../components/ShortenIllustration'
 import { useTheme } from '../hooks/useTheme'
 import { setUser } from '../queryClient'
@@ -56,6 +57,7 @@ const FEATURES: { icon: LucideIcon; text: string }[] = [
 const MODES: Mode[] = ['login', 'register']
 
 export function AuthPage() {
+  const t = useT()
   const [mode, setMode] = useState<Mode>('login')
   const [forgot, setForgot] = useState(false)
   // O e-mail digitado continua lá quando se troca entre entrar e criar conta
@@ -106,19 +108,19 @@ export function AuthPage() {
                     onKeyDown={onTabKey}
                     className="text-muted hover:text-ink aria-selected:bg-surface aria-selected:text-ink h-9 rounded-md text-sm font-medium transition-all aria-selected:shadow-(--card-shadow)"
                   >
-                    {TEXT[option].tab}
+                    {t(TEXT[option].tab)}
                   </button>
                 ))}
               </div>
 
               <div id="auth-panel" role="tabpanel" aria-labelledby={`tab-${mode}`} key={mode} className="animate-rise">
-                <h1 className="mt-7 text-2xl font-semibold tracking-tight">{text.title}</h1>
-                <p className="text-muted mt-1.5 text-sm text-pretty">{text.subtitle}</p>
+                <h1 className="mt-7 text-2xl font-semibold tracking-tight">{t(text.title)}</h1>
+                <p className="text-muted mt-1.5 text-sm text-pretty">{t(text.subtitle)}</p>
                 <AuthForm mode={mode} email={email} onForgot={() => setForgot(true)} />
               </div>
             </div>
             <p className="text-muted mt-6 text-center text-xs text-pretty">
-              A sessão usa um cookie HttpOnly e a senha é guardada com Argon2.
+              {t('A sessão usa um cookie HttpOnly e a senha é guardada com Argon2.')}
             </p>
     </AuthLayout>
   )
@@ -142,6 +144,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
 }
 
 function ForgotForm({ email, onBack }: { email: { current: string }; onBack: () => void }) {
+  const t = useT()
   const { register, handleSubmit, formState, getValues } = useForm<{ email: string }>({
     resolver: zodResolver(forgotSchema),
     defaultValues: { email: email.current },
@@ -155,9 +158,9 @@ function ForgotForm({ email, onBack }: { email: { current: string }; onBack: () 
   return (
     <>
       <button type="button" onClick={onBack} className="text-muted hover:text-ink flex items-center gap-1.5 text-sm">
-        <ArrowLeft size={16} aria-hidden /> Voltar para entrar
+        <ArrowLeft size={16} aria-hidden /> {t('Voltar para entrar')}
       </button>
-      <h1 className="mt-6 text-2xl font-semibold tracking-tight">Esqueci a senha</h1>
+      <h1 className="mt-6 text-2xl font-semibold tracking-tight">{t('Esqueci a senha')}</h1>
       {mutation.isSuccess ? (
         <div role="status" className="mt-4 space-y-3 text-sm text-pretty">
           <p className="bg-success-soft text-success flex items-start gap-2 rounded-md px-3 py-2.5">
@@ -169,7 +172,7 @@ function ForgotForm({ email, onBack }: { email: { current: string }; onBack: () 
       ) : (
         <>
           <p className="text-muted mt-1.5 text-sm text-pretty">
-            Digite o e-mail da sua conta. Enviaremos um link para você criar uma nova senha.
+            {t('Digite o e-mail da sua conta. Enviaremos um link para você criar uma nova senha.')}
           </p>
           <form onSubmit={handleSubmit((values) => mutation.mutate(values))} noValidate className="mt-6 space-y-5">
             <Field id="forgot-email" label="E-mail" hint="" error={error}>
@@ -189,7 +192,7 @@ function ForgotForm({ email, onBack }: { email: { current: string }; onBack: () 
               </WithIcon>
             </Field>
             <FormError error={mutation.error} />
-            <SubmitButton pending={mutation.isPending}>Enviar link</SubmitButton>
+            <SubmitButton pending={mutation.isPending}>{t('Enviar link')}</SubmitButton>
           </form>
         </>
       )}
@@ -208,12 +211,13 @@ export function FormError({ error }: { error: Error | null }) {
 }
 
 export function SubmitButton({ pending, children }: { pending: boolean; children: ReactNode }) {
+  const t = useT()
   return (
     <button type="submit" disabled={pending} className="btn-primary group h-11 w-full">
       {pending ? (
         <>
           <LoaderCircle size={18} aria-hidden className="animate-spin" />
-          Aguarde…
+          {t('Aguarde…')}
         </>
       ) : (
         <>
@@ -226,6 +230,7 @@ export function SubmitButton({ pending, children }: { pending: boolean; children
 }
 
 function BrandPanel() {
+  const t = useT()
   return (
     <header className="bg-sidebar text-sidebar-ink relative isolate overflow-hidden px-6 py-6 md:flex md:w-[44%] md:max-w-2xl md:flex-col md:justify-between md:p-12">
       <div aria-hidden className="auth-glow absolute inset-0 -z-10" />
@@ -238,10 +243,10 @@ function BrandPanel() {
 
       <div className="max-md:hidden">
         <p className="max-w-md text-4xl leading-tight font-semibold tracking-tight text-balance lg:text-5xl">
-          Links curtos, <span className="text-chart-on-dark">do seu jeito.</span>
+          {t('Links curtos,')} <span className="text-chart-on-dark">{t('do seu jeito.')}</span>
         </p>
         <p className="text-sidebar-muted mt-4 max-w-md text-pretty">
-          Crie, edite e acompanhe cada link em um só lugar.
+          {t('Crie, edite e acompanhe cada link em um só lugar.')}
         </p>
         <div className="mt-10">
           <ShortenIllustration />
@@ -254,7 +259,7 @@ function BrandPanel() {
             <span className="bg-sidebar-active text-chart-on-dark grid size-8 shrink-0 place-items-center rounded-lg">
               <Icon size={16} aria-hidden />
             </span>
-            <span className="pt-1.5 text-pretty">{text}</span>
+            <span className="pt-1.5 text-pretty">{t(text)}</span>
           </li>
         ))}
       </ul>
@@ -274,6 +279,7 @@ function ThemeButton() {
 }
 
 function AuthForm({ mode, email, onForgot }: { mode: Mode; email: { current: string }; onForgot: () => void }) {
+  const t = useT()
   const isNew = mode === 'register'
   const queryClient = useQueryClient()
   const [showPassword, setShowPassword] = useState(false)
@@ -312,13 +318,13 @@ function AuthForm({ mode, email, onForgot }: { mode: Mode; email: { current: str
   return (
     <form onSubmit={handleSubmit((values) => mutation.mutate(values))} noValidate className="mt-6 space-y-5">
       {isNew && (
-        <Field id="name" label="Nome" hint="" error={errors.name?.message}>
+        <Field id="name" label={t('Nome')} hint="" error={errors.name?.message}>
           <WithIcon icon={UserRound}>
-            <input {...field('name')} type="text" autoComplete="name" placeholder="Como podemos te chamar?" />
+            <input {...field('name')} type="text" autoComplete="name" placeholder={t('Como podemos te chamar?')} />
           </WithIcon>
         </Field>
       )}
-      <Field id="email" label="E-mail" hint="" error={errors.email?.message}>
+      <Field id="email" label={t('E-mail')} hint="" error={errors.email?.message}>
         <WithIcon icon={Mail}>
           <input
             {...field('email')}
@@ -330,13 +336,13 @@ function AuthForm({ mode, email, onForgot }: { mode: Mode; email: { current: str
           />
         </WithIcon>
       </Field>
-      <Field id="password" label="Senha" hint={isNew ? 'Pelo menos 8 caracteres.' : ''} error={errors.password?.message}>
+      <Field id="password" label={t('Senha')} hint={isNew ? t('Pelo menos 8 caracteres.') : ''} error={errors.password?.message}>
         <WithIcon icon={LockKeyhole}>
           <input
             {...field('password')}
             type={showPassword ? 'text' : 'password'}
             autoComplete={isNew ? 'new-password' : 'current-password'}
-            placeholder={isNew ? 'Crie uma senha' : 'Sua senha'}
+            placeholder={t(isNew ? 'Crie uma senha' : 'Sua senha')}
             onKeyDown={checkCaps}
             onKeyUp={checkCaps}
             onBlur={(event) => {
@@ -357,19 +363,19 @@ function AuthForm({ mode, email, onForgot }: { mode: Mode; email: { current: str
         </WithIcon>
         {capsLock && (
           <p className="text-warning flex items-center gap-1.5 text-sm">
-            <ArrowBigUp size={16} aria-hidden /> Caps Lock está ativado.
+            <ArrowBigUp size={16} aria-hidden /> {t('Caps Lock está ativado.')}
           </p>
         )}
         {isNew && <Strength password={password} />}
         {!isNew && (
           <button type="button" onClick={onForgot} className="text-accent text-sm font-medium hover:underline">
-            Esqueci a senha
+            {t('Esqueci a senha')}
           </button>
         )}
       </Field>
 
       <FormError error={mutation.error} />
-      <SubmitButton pending={mutation.isPending}>{TEXT[mode].submit}</SubmitButton>
+      <SubmitButton pending={mutation.isPending}>{t(TEXT[mode].submit)}</SubmitButton>
     </form>
   )
 }

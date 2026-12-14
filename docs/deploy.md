@@ -89,6 +89,15 @@ Cada espaço pode usar o próprio domínio nos links. Em **Integrações**, cada
 O worker confere o TXT a cada 10 minutos. Depois da verificação, o Caddy emite o certificado HTTPS no primeiro acesso.
 Domínios não verificados não recebem certificado.
 
+## Monitoramento
+
+- **Logs:** em JSON, um evento por linha, com o `request_id` também devolvido no cabeçalho `X-Request-Id`. Veja com
+  `docker compose -f docker-compose.prod.yml logs -f api worker`.
+- **Saúde:** `GET /api/health` responde 503 se o banco cair. Use num monitor externo, como o UptimeRobot.
+- **Métricas:** defina `METRICS_TOKEN` e aponte o Prometheus para `https://seu-dominio/metrics`, com o cabeçalho
+  `Authorization: Bearer <token>`. Há tempo de resposta por rota, acessos aos links por resultado e o tamanho da fila
+  de webhooks.
+
 ## Atualizar
 
 ```bash

@@ -141,3 +141,31 @@ describe('Regras de destino', () => {
     expect(linkFormSchema.safeParse({ ...emptyForm, original_url: 'a.com', rules: [rule('60'), rule('40')] }).success).toBe(true)
   })
 })
+
+describe('QR code', () => {
+  it('mede o contraste entre a cor e o fundo', async () => {
+    const { contrast } = await import('../components/QrButton')
+    expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 0)
+    expect(contrast('#ffff00', '#ffffff')).toBeLessThan(4)
+  })
+})
+
+describe('Idioma', () => {
+  it('traduz pelo texto em português e mantém o que não tem tradução', async () => {
+    const { setLocale, t } = await import('../i18n')
+    setLocale('en')
+    expect(t('Novo link')).toBe('New link')
+    expect(t('Olá, {name}. Veja como estão os seus links.', { name: 'Ana' })).toBe('Hi, Ana. Here is how your links are doing.')
+    expect(t('Texto sem tradução')).toBe('Texto sem tradução')
+    expect(document.documentElement.lang).toBe('en')
+    setLocale('pt-BR')
+    expect(t('Novo link')).toBe('Novo link')
+  })
+
+  it('cada chave do inglês é um texto em português com as mesmas variáveis', async () => {
+    const { en } = await import('../locales/en')
+    for (const [pt, translated] of Object.entries(en)) {
+      expect(translated.match(/\{\w+\}/g) ?? []).toEqual(pt.match(/\{\w+\}/g) ?? [])
+    }
+  })
+})

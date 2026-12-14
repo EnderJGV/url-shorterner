@@ -193,6 +193,9 @@ def run_periodic(last_run: dict[str, datetime]) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from app.observability import setup_logging
+
+    setup_logging()
     running = True
 
     def stop(*_):

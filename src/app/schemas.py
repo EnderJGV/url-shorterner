@@ -17,7 +17,7 @@ from pydantic import (
 MAX_URL_LENGTH = 2048  # mesmo tamanho da coluna links.original_url
 # Rotas do FastAPI e nomes que a aplicação pode vir a usar
 RESERVED_ALIASES = {
-    "docs", "redoc", "links", "api", "app", "admin", "assets", "static", "login", "logout", "health",
+    "docs", "redoc", "links", "api", "app", "admin", "assets", "static", "login", "logout", "health", "metrics",
 }
 
 

@@ -12,8 +12,10 @@ import { Tiles } from '../components/Tiles'
 import { WeeklyReportToggle } from '../components/WeeklyReportToggle'
 import { formatShortDateTime, formatNumber } from '../format'
 import { routes } from '../hooks/useHashRoute'
+import { useT } from '../i18n'
 
 export function DashboardPage({ name }: { name: string }) {
+  const t = useT()
   const [period, setPeriod] = useState<StatsPeriod>({ days: 30 })
   const overview = useQuery({
     queryKey: ['overview', period],
@@ -26,7 +28,7 @@ export function DashboardPage({ name }: { name: string }) {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-muted mt-1 text-sm">Olá, {name.split(' ')[0]}. Veja como estão os seus links.</p>
+          <p className="text-muted mt-1 text-sm">{t('Olá, {name}. Veja como estão os seus links.', { name: name.split(' ')[0]! })}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PeriodPicker value={period} onChange={setPeriod} />
@@ -41,25 +43,25 @@ export function DashboardPage({ name }: { name: string }) {
             <Tiles
               items={[
                 {
-                  label: 'Acessos no período',
+                  label: t('Acessos no período'),
                   value: formatNumber(data.period_total),
                   icon: MousePointerClick,
                   compare: { current: data.period_total, previous: data.previous_total, days: data.by_day.length },
                 },
                 {
-                  label: 'Visitantes únicos',
+                  label: t('Visitantes únicos'),
                   value: formatNumber(data.unique_visitors ?? 0),
                   icon: Users,
                   note: `Pessoas diferentes por dia, somadas. Acessos no total: ${formatNumber(data.total)}`,
                 },
                 {
-                  label: 'Links ativos',
+                  label: t('Links ativos'),
                   value: `${formatNumber(data.links_active)} de ${formatNumber(data.links_total)}`,
                   icon: Link2,
                 },
                 {
-                  label: 'Último acesso',
-                  value: data.last_access ? formatShortDateTime(data.last_access) : 'Nenhum',
+                  label: t('Último acesso'),
+                  value: data.last_access ? formatShortDateTime(data.last_access) : t('Nenhum'),
                   icon: CalendarClock,
                 },
               ]}
@@ -67,7 +69,7 @@ export function DashboardPage({ name }: { name: string }) {
             <StatsCharts
               stats={data}
               side={
-                <Panel title="Links mais acessados" icon={Trophy}>
+                <Panel title={t('Links mais acessados')} icon={Trophy}>
                   <RankedBars
                     items={data.top_links.map(({ code, clicks }) => ({
                       label: `/${code}`,

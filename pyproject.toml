@@ -13,6 +13,7 @@ dependencies = [
     "fastapi[standard]>=0.165.1",
     "httpx>=0.29.0",
     "maxminddb>=3.3.0",
+    "prometheus-client>=0.26.0",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
     "sqlalchemy>=2.1.9",

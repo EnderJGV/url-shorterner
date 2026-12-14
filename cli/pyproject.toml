@@ -1,0 +1,16 @@
+[project]
+name = "shorten-cli"
+version = "0.1.0"
+description = "CLI do URL Shortener: encurta, lista e mostra os acessos com uma chave de API"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27"]
+
+[project.scripts]
+shorten = "shorten:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+include = ["shorten.py"]

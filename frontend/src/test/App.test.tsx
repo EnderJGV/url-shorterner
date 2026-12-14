@@ -914,3 +914,23 @@ describe('Analytics', () => {
     expect(JSON.parse(init!.body as string)).toEqual({ kind: 'clicks_over', threshold: 100, channel: 'email' })
   })
 })
+
+describe('Atalhos', () => {
+  it('abre o novo link com n e mostra a ajuda com ?', async () => {
+    const { user } = setup('#/')
+    await screen.findByRole('complementary')
+    await user.keyboard('n')
+    expect(window.location.hash).toBe('#/novo')
+    await user.keyboard('?')
+    expect(await screen.findByRole('dialog', { name: 'Atalhos de teclado' })).toBeInTheDocument()
+  })
+
+  it('navega com g e l, mas não enquanto se digita', async () => {
+    const { user } = setup('#/')
+    await screen.findByRole('complementary')
+    await user.keyboard('gl')
+    expect(window.location.hash).toBe('#/links')
+    await user.type(await screen.findByLabelText('Buscar links'), 'gd')
+    expect(window.location.hash).toBe('#/links')
+  })
+})
