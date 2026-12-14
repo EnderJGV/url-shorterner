@@ -93,6 +93,59 @@ def _hostname(value: str) -> str:
 Hostname = Annotated[str, StringConstraints(strip_whitespace=True, max_length=253), AfterValidator(_hostname)]
 
 
+RULE_VALUES = {
+    "device": {"mobile", "tablet", "desktop"},
+    "os": {"ios", "android", "windows", "macos", "linux"},
+}
+
+
+class LinkRuleIn(BaseModel):
+    """device: mobile, tablet ou desktop. os: ios, android, windows, macos ou linux. country: BR, PT...
+    language: pt, en, pt-br... ab: variante com `weight` por cento do tráfego."""
+
+    kind: Literal["device", "os", "country", "language", "ab"]
+    value: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None = None
+    url: OriginalUrl
+    weight: int = Field(default=0, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def check_value(self):
+        if self.kind == "ab":
+            if not 1 <= self.weight <= 100:
+                raise ValueError("Use um peso de 1 a 100 nas variantes do teste A/B.")
+            self.value = None
+            return self
+        if not self.value:
+            raise ValueError("Informe o valor da regra.")
+        self.value = self.value.lower()
+        if self.kind == "country":
+            if len(self.value) != 2 or not self.value.isalpha():
+                raise ValueError("Use o código do país com 2 letras, como BR.")
+            self.value = self.value.upper()
+        elif self.kind in RULE_VALUES and self.value not in RULE_VALUES[self.kind]:
+            raise ValueError(f"Use um destes: {', '.join(sorted(RULE_VALUES[self.kind]))}.")
+        self.weight = 0
+        return self
+
+
+def _check_rules(rules: list[LinkRuleIn] | None) -> None:
+    if rules and sum(rule.weight for rule in rules if rule.kind == "ab") > 100:
+        raise ValueError("Os pesos das variantes A/B somam mais de 100%.")
+
+
+Rules = Annotated[list[LinkRuleIn], Field(max_length=20)]
+RedirectType = Literal[301, 302, 307, 308]
+
+
+class LinkRuleOut(BaseModel):
+    kind: str
+    value: str | None
+    url: str
+    weight: int
+
+    model_config = {"from_attributes": True}
+
+
 def _starts_before_end(starts_at: datetime | None, expires_at: datetime | None) -> None:
     if starts_at and expires_at and starts_at >= expires_at:
         raise ValueError("O início precisa ser antes da expiração.")
@@ -111,10 +164,16 @@ class LinkCreate(BaseModel):
     fallback_url: OriginalUrl | None = None
     # Um domínio verificado do espaço. Vazio: o domínio padrão
     domain: Hostname | None = None
+    rules: Rules = []
+    og_title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+    og_description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+    og_image: OriginalUrl | None = None
+    redirect_type: RedirectType = 307
 
     @model_validator(mode="after")
     def check_dates(self):
         _starts_before_end(self.starts_at, self.expires_at)
+        _check_rules(self.rules)
         return self
 
     # Exemplo fixo para o Swagger não preencher expires_at com a hora atual
@@ -149,10 +208,16 @@ class LinkUpdate(BaseModel):
     starts_at: AwareDatetime | None = None
     fallback_url: OriginalUrl | None = None
     domain: Hostname | None = None
+    rules: Rules = None
+    og_title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+    og_description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+    og_image: OriginalUrl | None = None
+    redirect_type: RedirectType = None
 
     @model_validator(mode="after")
     def check_dates(self):
         _starts_before_end(self.starts_at, self.expires_at)
+        _check_rules(self.rules)
         return self
 
     model_config = {
@@ -173,6 +238,11 @@ class LinkResponse(BaseModel):
     fallback_url: str | None = None
     domain: str | None = None
     deleted_at: datetime | None = None
+    rules: list[LinkRuleOut] = []
+    og_title: str | None = None
+    og_description: str | None = None
+    og_image: str | None = None
+    redirect_type: int = 307
 
     model_config = {"from_attributes": True}
 
@@ -183,6 +253,9 @@ class LinkResponse(BaseModel):
             is_active=link.is_active, tags=[tag.name for tag in link.tags], has_password=link.password_hash is not None,
             starts_at=link.starts_at, fallback_url=link.fallback_url,
             domain=link.domain.hostname if link.domain else None, deleted_at=link.deleted_at,
+            rules=[LinkRuleOut.model_validate(rule) for rule in link.rules],
+            og_title=link.og_title, og_description=link.og_description, og_image=link.og_image,
+            redirect_type=link.redirect_type,
         )
 
 
@@ -231,6 +304,11 @@ class CampaignClicks(BaseModel):
     clicks: int
 
 
+class TargetClicks(BaseModel):
+    target: str | None
+    clicks: int
+
+
 class Stats(BaseModel):
     """Nas listas, nulo reúne os acessos sem aquela informação."""
 
@@ -248,6 +326,7 @@ class Stats(BaseModel):
     cities: list[CityClicks]
     sources: list[SourceClicks]
     campaigns: list[CampaignClicks]
+    targets: list[TargetClicks] = Field(description="Destinos servidos: o principal, de regras ou de variantes A/B")
 
 
 class TopLink(BaseModel):

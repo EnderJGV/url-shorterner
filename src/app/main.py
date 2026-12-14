@@ -20,7 +20,9 @@ from app.geo import get_reader
 from app.ratelimit import client_ip, hit
 from app.routers import admin, auth, links, workspaces
 from app.services import claim_click, get_link_or_404, link_status, register_click
-from app.traffic import add_campaign, describe_visit
+from app.geo import locate
+from app.routing import choose_target
+from app.traffic import add_campaign, describe_visit, is_preview_bot
 
 # Sem isto, o navegador poderia guardar a resposta e ignorar uma edição ou reativação do link
 NO_STORE = {"Cache-Control": "no-store"}
@@ -97,12 +99,12 @@ def _follow(link: models.Link, request: Request, db: Session, background_tasks: 
             return pages.unavailable_page(UNAVAILABLE[state], status.HTTP_410_GONE)
         raise HTTPException(status_code=status.HTTP_410_GONE, detail=UNAVAILABLE[state], headers=NO_STORE)
 
-    visit = describe_visit(request.headers, request.query_params, link.original_url, request.url.hostname)
     ip = request.client.host if request.client else None
-    background_tasks.add_task(register_click, link.id, ip, visit, counted=limited)
-    return RedirectResponse(
-        url=add_campaign(link.original_url, request.query_params), status_code=redirect_status, headers=NO_STORE
-    )
+    user_agent = request.headers.get("user-agent", "")
+    target = choose_target(link, user_agent, request.headers.get("accept-language"), lambda: locate(ip).country)
+    visit = describe_visit(request.headers, request.query_params, target, request.url.hostname)
+    background_tasks.add_task(register_click, link.id, ip, {**visit, "target_url": target}, counted=limited)
+    return RedirectResponse(url=add_campaign(target, request.query_params), status_code=redirect_status, headers=NO_STORE)
 
 
 @app.get("/{code}", tags=["Links curtos"])
@@ -114,9 +116,12 @@ def redirect_to_url(
 ):
     hit(f"redirect:{client_ip(request)}", REDIRECT_LIMIT_PER_MINUTE, timedelta(minutes=1))
     link = _find_link(code, request, db)
+    # Prévia escolhida para WhatsApp, Slack e redes sociais: o robô lê as meta tags e não conta como acesso
+    if link.og_title and is_preview_bot(request.headers.get("user-agent", "")):
+        return pages.preview_page(link.og_title, link.og_description, link.og_image, str(request.url))
     if link.password_hash and link_status(link, link.click_count) == "active":
         return pages.password_page(code)
-    return _follow(link, request, db, background_tasks, status.HTTP_307_TEMPORARY_REDIRECT)
+    return _follow(link, request, db, background_tasks, link.redirect_type)
 
 
 @app.post("/{code}", tags=["Links curtos"], include_in_schema=False)

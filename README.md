@@ -59,6 +59,8 @@
   Clicar em um link abre todos os dados dele.
 - **Organização:** tags com filtro, ações em lote (pausar, reativar, marcar e excluir vários) e importação de até 500 links
   de um CSV.
+- **Redirecionamento inteligente:** destino por sistema (App Store no iPhone, Play Store no Android), aparelho, país ou
+  idioma, teste A/B com porcentagens, prévia própria no WhatsApp e nas redes sociais e escolha entre 301, 302, 307 e 308.
 - **Lixeira:** links excluídos ficam 30 dias na lixeira e podem ser restaurados com os acessos.
 - **Mais controle por link:** senha, data de início, página alternativa para quando o link estiver indisponível e
   domínio próprio, como `go.suaempresa.com`, com HTTPS automático.
@@ -357,6 +359,9 @@ Resposta `201 Created`:
 | `starts_at` | não | Antes desta data, o link responde que ainda não está disponível |
 | `fallback_url` | não | Para onde vai quem acessa o link pausado, expirado ou antes do início |
 | `domain` | não | Um domínio próprio já verificado do espaço |
+| `rules` | não | Até 20 regras `{kind, value, url, weight}`. `kind`: `os` (`ios`, `android`, `windows`, `macos`, `linux`), `device` (`mobile`, `tablet`, `desktop`), `country` (`BR`...), `language` (`pt`, `en-us`...) ou `ab`, com `weight` em %. A primeira regra que bate vale; sem nenhuma, o A/B sorteia |
+| `og_title`, `og_description`, `og_image` | não | Prévia mostrada a robôs como o do WhatsApp, no lugar do redirecionamento |
+| `redirect_type` | não | `301`, `302`, `307` (padrão) ou `308` |
 
 ### Consultar um link
 

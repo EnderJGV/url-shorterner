@@ -189,6 +189,23 @@ link_tags = Table(
 )
 
 
+class LinkRule(Base):
+    """Destino alternativo: por aparelho, sistema, país ou idioma, ou uma variante de teste A/B."""
+
+    __tablename__ = "link_rules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("links.id", ondelete="CASCADE"), index=True)
+    # device, os, country, language ou ab
+    kind: Mapped[str] = mapped_column(String(20))
+    # mobile, ios, BR, pt... Vazio nas variantes A/B
+    value: Mapped[str | None] = mapped_column(String(100))
+    url: Mapped[str] = mapped_column(String(2048))
+    # Só no A/B: porcentagem do tráfego. O destino principal fica com o resto
+    weight: Mapped[int] = mapped_column(Integer, default=0)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Link(Base):
     __tablename__ = "links"
 
@@ -214,6 +231,15 @@ class Link(Base):
     domain_id: Mapped[int | None] = mapped_column(ForeignKey("domains.id", ondelete="SET NULL"))
     domain: Mapped["Domain | None"] = relationship(lazy="joined")
     tags: Mapped[list["Tag"]] = relationship(secondary=link_tags, lazy="selectin", order_by="Tag.name")
+    rules: Mapped[list["LinkRule"]] = relationship(
+        lazy="selectin", order_by="LinkRule.position", cascade="all, delete-orphan", passive_deletes=True
+    )
+    # Prévia para redes sociais. Com og_title, robôs de prévia recebem estas meta tags em vez do redirecionamento
+    og_title: Mapped[str | None] = mapped_column(String(200))
+    og_description: Mapped[str | None] = mapped_column(String(500))
+    og_image: Mapped[str | None] = mapped_column(String(2048))
+    # 301 e 308 ficam guardados no navegador: trocar o destino depois pode não ter efeito para quem já acessou
+    redirect_type: Mapped[int] = mapped_column(Integer, default=307, server_default="307")
     # passive_deletes: o banco apaga os cliques, sem carregar todos na memória
     clicks: Mapped[list["ClickLog"]] = relationship(
         back_populates="link", cascade="all, delete-orphan", passive_deletes=True
@@ -237,6 +263,8 @@ class ClickLog(Base):
     utm_source: Mapped[str | None] = mapped_column(String(100))
     utm_medium: Mapped[str | None] = mapped_column(String(100))
     utm_campaign: Mapped[str | None] = mapped_column(String(100))
+    # Destino servido: o principal, o de uma regra ou o de uma variante A/B
+    target_url: Mapped[str | None] = mapped_column(String(2048))
 
     link: Mapped["Link"] = relationship(back_populates="clicks")
 

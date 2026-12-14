@@ -54,6 +54,11 @@ describe('edição', () => {
     fallback_url: null,
     domain: null,
     deleted_at: null,
+    rules: [],
+    og_title: null,
+    og_description: null,
+    og_image: null,
+    redirect_type: 307 as const,
   }
   const initial = toFormValues(link)
 
@@ -80,6 +85,8 @@ describe('Campos extras do link', () => {
   const base = {
     code: 'x', original_url: 'https://a.com/', expires_at: null, max_clicks: null, is_active: true,
     tags: ['a', 'b'], has_password: true, starts_at: null, fallback_url: null, domain: 'go.a.com', deleted_at: null,
+    rules: [{ kind: 'os' as const, value: 'ios', url: 'https://apps.apple.com/x', weight: 0 }],
+    og_title: null, og_description: null, og_image: null, redirect_type: 307 as const,
   }
   const initial = toFormValues(base)
 
@@ -104,5 +111,33 @@ describe('Campos extras do link', () => {
   it('o início precisa vir antes da expiração', () => {
     const result = linkFormSchema.safeParse({ ...emptyForm, original_url: 'a.com', starts_at: '2099-02-01T10:00', expires_at: '2099-01-01T10:00' })
     expect(result.success).toBe(false)
+  })
+})
+
+describe('Regras de destino', () => {
+  it('converte regras do formulário para a API e só envia se mudarem', () => {
+    const link = {
+      code: 'x', original_url: 'https://a.com/', expires_at: null, max_clicks: null, is_active: true, tags: [],
+      has_password: false, starts_at: null, fallback_url: null, domain: null, deleted_at: null,
+      rules: [{ kind: 'ab' as const, value: null, url: 'https://b.com/', weight: 30 }],
+      og_title: null, og_description: null, og_image: null, redirect_type: 307 as const,
+    }
+    const initial = toFormValues(link)
+    expect(initial.rules).toEqual([{ kind: 'ab', value: '', url: 'https://b.com/', weight: '30' }])
+    expect(toChanges(initial, initial)).toEqual({})
+    const values = { ...initial, rules: [...initial.rules, { kind: 'os' as const, value: 'android', url: 'play.google.com/x', weight: '' }], redirect_type: '301' as const }
+    expect(toChanges(values, initial)).toEqual({
+      rules: [
+        { kind: 'ab', value: null, url: 'https://b.com/', weight: 30 },
+        { kind: 'os', value: 'android', url: 'https://play.google.com/x', weight: 0 },
+      ],
+      redirect_type: 301,
+    })
+  })
+
+  it('recusa pesos A/B acima de 100%', () => {
+    const rule = (weight: string) => ({ kind: 'ab' as const, value: '', url: 'https://b.com', weight })
+    expect(linkFormSchema.safeParse({ ...emptyForm, original_url: 'a.com', rules: [rule('60'), rule('50')] }).success).toBe(false)
+    expect(linkFormSchema.safeParse({ ...emptyForm, original_url: 'a.com', rules: [rule('60'), rule('40')] }).success).toBe(true)
   })
 })

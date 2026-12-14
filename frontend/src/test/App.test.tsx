@@ -23,6 +23,11 @@ const promo: LinkDetails = {
   fallback_url: null,
   domain: null,
   deleted_at: null,
+  rules: [],
+  og_title: null,
+  og_description: null,
+  og_image: null,
+  redirect_type: 307,
 }
 const old: LinkDetails = { ...promo, code: 'antigo', original_url: 'https://velho.com/', clicks: 5, status: 'expired' }
 
@@ -540,6 +545,18 @@ describe('Gestão de um link', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(sent(fetchMock, 'PATCH')[0]![0]).toBe('/api/links/promo')
     expect(bodies(fetchMock)).toEqual([{ original_url: 'https://novo.com', max_clicks: null }])
+  })
+
+  it('adiciona uma regra de destino por sistema', async () => {
+    const { user, fetchMock } = setup('#/links')
+    await user.click(await screen.findByRole('button', { name: 'Editar promo' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Editar /promo' }))
+    await user.click(dialog.getByRole('button', { name: 'Adicionar regra' }))
+    await user.selectOptions(dialog.getByLabelText('Valor da regra 1'), 'ios')
+    await user.type(dialog.getByLabelText('Destino da regra 1'), 'apps.apple.com/app')
+    await user.click(dialog.getByRole('button', { name: 'Salvar' }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(bodies(fetchMock)).toEqual([{ rules: [{ kind: 'os', value: 'ios', url: 'https://apps.apple.com/app', weight: 0 }] }])
   })
 
   it('mantém a janela aberta e mostra o erro da API no campo', async () => {

@@ -11,7 +11,7 @@ import { LinkExtraFields } from './LinkExtraFields'
 
 export function LinkForm({ onCreated }: { onCreated: (link: Link) => void }) {
   const [showOptions, setShowOptions] = useState(false)
-  const { register, handleSubmit, reset, setError, formState } = useForm<LinkFormValues>({
+  const { register, control, handleSubmit, reset, setError, formState } = useForm<LinkFormValues>({
     resolver: zodResolver(linkFormSchema),
     defaultValues: emptyForm,
   })
@@ -129,7 +129,7 @@ export function LinkForm({ onCreated }: { onCreated: (link: Link) => void }) {
           >
             <input {...field('max_clicks')} type="text" inputMode="numeric" autoComplete="off" className="field" />
           </Field>
-          <LinkExtraFields register={register} errors={errors} />
+          <LinkExtraFields register={register} control={control} errors={errors} />
         </div>
       </div>
 
