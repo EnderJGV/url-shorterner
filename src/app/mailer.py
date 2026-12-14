@@ -66,3 +66,17 @@ def send_invite(to: str, inviter: str, workspace: str, token: str) -> None:
         f"{settings.app_base_url}/#/convite/{token}\n\n"
         f"Entre ou crie sua conta com este e-mail ({to}). Se não esperava o convite, ignore este e-mail.\n",
     )
+
+
+def send_alert(to: str, subject: str, body: str) -> None:
+    send(to, subject, body + f"\n\nVeja os dados em {settings.app_base_url}\n")
+
+
+def send_weekly_report(to: str, name: str, workspace: str, summary: str) -> None:
+    send(
+        to,
+        f"Resumo da semana: {workspace}",
+        f"Olá, {name}.\n\nOs acessos dos links de \"{workspace}\" nos últimos 7 dias:\n\n{summary}\n\n"
+        f"Veja tudo no painel: {settings.app_base_url}\n\n"
+        "Para não receber mais, desligue o relatório semanal no dashboard do espaço.\n",
+    )

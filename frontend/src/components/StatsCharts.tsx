@@ -1,4 +1,4 @@
-import { ChartColumn, Clock, Megaphone, MonitorSmartphone, MousePointerClick, Share2 } from 'lucide-react'
+import { ChartColumn, Clock, Globe, Laptop, Megaphone, MonitorSmartphone, MousePointerClick, Share2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Stats } from '../api/links'
 import { campaignItems, deviceItems, sourceItems } from '../labels'
@@ -72,6 +72,29 @@ export function StatsCharts({ stats, side }: { stats: Stats; side?: ReactNode })
         </Panel>
       </div>
       {side && campaigns}
+      {/* Linha própria, de largura inteira: não deixa buraco na grade de cima */}
+      {(stats.browsers?.length ?? 0) > 0 && (
+      <div className="grid gap-5 *:h-full lg:col-span-2 lg:grid-cols-2 2xl:col-span-3">
+        <Panel title="Navegadores" icon={Globe}>
+          <RankedBars items={namedItems(stats.browsers ?? [], 'browser', BROWSERS)} total={total} />
+        </Panel>
+        <Panel title="Sistemas" icon={Laptop}>
+          <RankedBars items={namedItems(stats.systems ?? [], 'system', SYSTEMS)} total={total} />
+        </Panel>
+      </div>
+      )}
     </div>
   )
+}
+
+const BROWSERS: Record<string, string> = {
+  chrome: 'Chrome', safari: 'Safari', edge: 'Edge', firefox: 'Firefox', opera: 'Opera', samsung: 'Samsung Internet',
+  instagram: 'Navegador do Instagram', facebook: 'Navegador do Facebook', bot: 'Robôs e prévias',
+}
+const SYSTEMS: Record<string, string> = {
+  ios: 'iOS', android: 'Android', windows: 'Windows', macos: 'macOS', linux: 'Linux', chromeos: 'ChromeOS',
+}
+
+function namedItems<K extends string>(rows: ({ clicks: number } & Record<K, string | null>)[], key: K, names: Record<string, string>) {
+  return rows.map((row) => ({ label: row[key] ? (names[row[key]!] ?? row[key]!) : 'Não identificado', clicks: row.clicks }))
 }

@@ -31,6 +31,8 @@ def cleanup(db: Session) -> None:
     db.execute(delete(models.UserToken).where(models.UserToken.expires_at <= now))
     db.execute(delete(models.Invite).where(models.Invite.expires_at <= now))
     db.execute(delete(models.RateLimit).where(models.RateLimit.window_start < now - timedelta(days=1)))
+    # Sem o sal, o hash dos visitantes não pode mais ser refeito a partir de um IP
+    db.execute(delete(models.DailySalt).where(models.DailySalt.day < now.date() - timedelta(days=2)))
     db.execute(
         delete(models.WebhookDelivery).where(
             models.WebhookDelivery.status != "pending", models.WebhookDelivery.created_at < now - KEEP_DELIVERIES
@@ -73,12 +75,98 @@ def purge_trash(db: Session) -> None:
     db.commit()
 
 
+ALERT_TEXT = {
+    "clicks_over": ("/{code} passou de {threshold} acessos", "O link /{code} chegou a {clicks} acessos."),
+    "expiring_soon": ("/{code} expira em breve", "O link /{code} expira em {expires}."),
+}
+
+
+def evaluate_alerts(db: Session) -> None:
+    """Dispara os alertas cuja condição foi atingida, uma vez cada."""
+    from sqlalchemy import select
+
+    from app import mailer
+    from app.webhooks import emit
+
+    now = datetime.now(timezone.utc)
+    rows = db.execute(
+        select(models.Alert, models.Link)
+        .join(models.Link, models.Link.id == models.Alert.link_id)
+        .where(models.Alert.fired_at.is_(None), models.Link.deleted_at.is_(None))
+    ).all()
+    for alert, link in rows:
+        if alert.kind == "clicks_over":
+            due = link.click_count >= alert.threshold
+        else:
+            due = link.expires_at is not None and now < link.expires_at <= now + timedelta(hours=alert.threshold)
+        if not due:
+            continue
+        alert.fired_at = now
+        expires = link.expires_at.strftime("%d/%m/%Y %H:%M UTC") if link.expires_at else ""
+        subject, body = (
+            text_.format(code=link.code, threshold=alert.threshold, clicks=link.click_count, expires=expires)
+            for text_ in ALERT_TEXT[alert.kind]
+        )
+        if alert.channel == "webhook":
+            emit(db, alert.workspace_id, "alert.fired", {
+                "kind": alert.kind, "threshold": alert.threshold, "code": link.code,
+                "clicks": link.click_count, "expires_at": link.expires_at.isoformat() if link.expires_at else None,
+            })
+        elif alert.created_by and (user := db.get(models.User, alert.created_by)):
+            mailer.send_alert(user.email, subject, body)
+    db.commit()
+
+
+def weekly_reports(db: Session) -> None:
+    """Toda segunda, a partir das 8h no fuso de cada pessoa, o resumo dos 7 dias anteriores."""
+    from zoneinfo import ZoneInfo
+
+    from sqlalchemy import select
+
+    from app import mailer, stats
+
+    now = datetime.now(timezone.utc)
+    rows = db.execute(
+        select(models.Membership, models.User, models.Workspace)
+        .join(models.User, models.User.id == models.Membership.user_id)
+        .join(models.Workspace, models.Workspace.id == models.Membership.workspace_id)
+        .where(models.Membership.weekly_report)
+    ).all()
+    for membership, user, workspace in rows:
+        tz = ZoneInfo(user.timezone)
+        local = now.astimezone(tz)
+        if local.isoweekday() != 1 or local.hour < 8:
+            continue
+        monday = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        if membership.last_report_at and membership.last_report_at >= monday:
+            continue  # já enviado nesta semana
+        period = stats.Period(monday.date() - timedelta(days=7), monday.date() - timedelta(days=1), tz)
+        data = stats.get_stats(db, period, workspace.id)
+        top = stats.get_top_links(db, period, workspace.id)
+        change = ""
+        if data["previous_total"]:
+            percent = round((data["period_total"] - data["previous_total"]) / data["previous_total"] * 100)
+            change = f" ({'+' if percent >= 0 else ''}{percent}% em relação à semana anterior)"
+        lines = [
+            f"Acessos: {data['period_total']}{change}",
+            f"Visitantes únicos por dia, somados: {data['unique_visitors']}",
+        ]
+        if top:
+            lines.append("\nLinks mais acessados:")
+            lines += [f"  /{item['code']}: {item['clicks']}" for item in top]
+        mailer.send_weekly_report(user.email, user.name, workspace.name, "\n".join(lines))
+        membership.last_report_at = now
+    db.commit()
+
+
 # (intervalo, tarefa). Tarefas de outras etapas entram aqui
 PERIODIC: list[tuple[timedelta, Callable[[Session], None]]] = [
     (timedelta(hours=1), cleanup),
     (timedelta(days=1), pause_unsafe_links),
     (timedelta(minutes=10), verify_domains),
     (timedelta(hours=6), purge_trash),
+    (timedelta(minutes=5), evaluate_alerts),
+    (timedelta(minutes=30), weekly_reports),
 ]
 
 

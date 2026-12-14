@@ -1,8 +1,9 @@
 import { ActivityList } from '../components/ActivityList'
+import { AlertsPanel } from '../components/AlertsPanel'
 import { Panel } from '../components/Panel'
 import { RankedBars } from '../components/RankedBars'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CalendarClock, CalendarPlus, ExternalLink, History, MousePointerClick, SearchX, Sigma, Split } from 'lucide-react'
+import { ArrowLeft, CalendarClock, CalendarPlus, ExternalLink, History, MousePointerClick, SearchX, Split, Users } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, getLink, getLinkStats, type StatsPeriod } from '../api/links'
 import { CampaignButton } from '../components/CampaignButton'
@@ -91,7 +92,12 @@ export function LinkPage({ code }: { code: string }) {
                       icon: MousePointerClick,
                       compare: { current: data.period_total, previous: data.previous_total, days: data.by_day.length },
                     },
-                    { label: 'Acessos no total', value: formatNumber(data.total), icon: Sigma },
+                    {
+                  label: 'Visitantes únicos',
+                  value: formatNumber(data.unique_visitors ?? 0),
+                  icon: Users,
+                  note: `Pessoas diferentes por dia, somadas. Acessos no total: ${formatNumber(data.total)}`,
+                },
                     {
                       label: 'Último acesso',
                       value: data.last_access ? formatShortDateTime(data.last_access) : 'Nenhum',
@@ -119,7 +125,8 @@ export function LinkPage({ code }: { code: string }) {
               </>
             )}
           </QueryView>
-          <div className="mt-6">
+          <div className="mt-6 grid gap-5 *:h-full lg:grid-cols-2">
+            <AlertsPanel code={code} />
             <Panel title="Histórico" icon={History}>
               <ActivityList code={code} limit={10} />
             </Panel>

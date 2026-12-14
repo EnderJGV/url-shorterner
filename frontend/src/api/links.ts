@@ -172,13 +172,17 @@ export type Device = 'mobile' | 'tablet' | 'desktop' | 'bot' | 'unknown'
 export interface Stats {
   total: number
   period_total: number
+  /** Soma dos visitantes únicos de cada dia. */
+  unique_visitors?: number
   /** Período anterior, de mesmo tamanho e até esta mesma hora. */
   previous_total: number
   last_access: string | null
-  by_day: { date: string; clicks: number }[]
+  by_day: { date: string; clicks: number; visitors?: number }[]
   /** Só horários com acessos. weekday: 1 é segunda-feira. */
   by_hour: { weekday: number; hour: number; clicks: number }[]
   devices: { device: Device; clicks: number }[]
+  browsers?: { browser: string | null; clicks: number }[]
+  systems?: { system: string | null; clicks: number }[]
   // Nulo reúne os acessos sem aquela informação
   countries: { country: string | null; clicks: number }[]
   regions: { country: string | null; region: string | null; clicks: number }[]
@@ -267,3 +271,29 @@ export const listTags = (signal?: AbortSignal) => request<Tag[]>('/api/tags', { 
 export const updateTag = (id: number, changes: { name?: string; color?: string }) =>
   request<Tag>(`/api/tags/${id}`, json('PATCH', changes))
 export const deleteTag = (id: number) => request<void>(`/api/tags/${id}`, { method: 'DELETE' })
+
+export interface Alert {
+  id: number
+  kind: 'clicks_over' | 'expiring_soon'
+  threshold: number
+  channel: 'email' | 'webhook'
+  created_at: string
+  fired_at: string | null
+}
+
+export const listAlerts = (code: string, signal?: AbortSignal) =>
+  request<Alert[]>(`/api/links/${encodeURIComponent(code)}/alerts`, { signal })
+export const createAlert = (code: string, alert: Pick<Alert, 'kind' | 'threshold' | 'channel'>) =>
+  request<Alert>(`/api/links/${encodeURIComponent(code)}/alerts`, json('POST', alert))
+export const deleteAlert = (id: number) => request<void>(`/api/alerts/${id}`, { method: 'DELETE' })
+
+export interface CompareSeries {
+  code: string
+  total: number
+  by_day: { date: string; clicks: number }[]
+}
+export const compareLinks = (codes: string[], period: StatsPeriod, signal?: AbortSignal) => {
+  const query = statsQuery(period)
+  query.set('codes', codes.join(','))
+  return request<CompareSeries[]>(`/api/stats/compare?${query}`, { signal })
+}

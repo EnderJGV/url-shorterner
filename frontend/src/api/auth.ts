@@ -4,6 +4,7 @@ export interface User {
   name: string
   email: string
   email_verified: boolean
+  timezone?: string
 }
 
 export interface Credentials {
@@ -25,6 +26,8 @@ export const forgotPassword = (email: string) => post<void>('forgot-password', {
 export const resetPassword = (token: string, password: string) => post<User>('reset-password', { token, password })
 export const verifyEmail = (token: string) => post<User>('verify-email', { token })
 export const resendVerification = () => post<void>('resend-verification')
+export const updateAccount = (changes: { timezone: string }) =>
+  request<User>('/api/auth/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) })
 
 /** null quando ninguém está conectado. */
 export const getUser = (signal?: AbortSignal) =>

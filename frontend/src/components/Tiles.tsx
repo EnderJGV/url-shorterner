@@ -7,6 +7,8 @@ interface Tile {
   icon: LucideIcon
   /** Total do período anterior e do atual, para mostrar a variação. */
   compare?: { current: number; previous: number; days: number }
+  /** Linha curta abaixo do número */
+  note?: string
 }
 
 function Change({ current, previous, days }: NonNullable<Tile['compare']>) {
@@ -34,7 +36,7 @@ function Change({ current, previous, days }: NonNullable<Tile['compare']>) {
 export function Tiles({ items }: { items: Tile[] }) {
   return (
     <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-      {items.map(({ label, value, icon: Icon, compare }) => (
+      {items.map(({ label, value, icon: Icon, compare, note }) => (
         <div key={label} className="card min-w-0 p-4 sm:p-5">
           <dt className="text-muted flex items-center justify-between gap-2 text-sm">
             {label}
@@ -43,6 +45,7 @@ export function Tiles({ items }: { items: Tile[] }) {
           <dd>
             <p className="mt-2 text-2xl font-semibold tracking-tight sm:text-[1.75rem]">{value}</p>
             {compare && <Change {...compare} />}
+            {note && <p className="text-muted mt-1.5 text-xs">{note}</p>}
           </dd>
         </div>
       ))}

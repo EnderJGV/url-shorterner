@@ -57,6 +57,7 @@ class UserResponse(BaseModel):
     name: str
     email: str
     email_verified: bool
+    timezone: str = "America/Sao_Paulo"
 
     model_config = {"from_attributes": True}
 
@@ -268,6 +269,17 @@ class LinkDetails(LinkResponse):
 class DayClicks(BaseModel):
     date: date
     clicks: int
+    visitors: int = Field(default=0, description="Visitantes únicos do dia")
+
+
+class BrowserClicks(BaseModel):
+    browser: str | None
+    clicks: int
+
+
+class SystemClicks(BaseModel):
+    system: str | None
+    clicks: int
 
 
 class DeviceClicks(BaseModel):
@@ -314,6 +326,7 @@ class Stats(BaseModel):
 
     total: int
     period_total: int
+    unique_visitors: int = Field(default=0, description="Soma dos visitantes únicos de cada dia do período")
     previous_total: int = Field(
         description="Acessos do período anterior, de mesmo tamanho e até esta mesma hora"
     )
@@ -321,6 +334,8 @@ class Stats(BaseModel):
     by_day: list[DayClicks]
     by_hour: list[HourClicks] = Field(description="Só os horários com acessos")
     devices: list[DeviceClicks]
+    browsers: list[BrowserClicks] = []
+    systems: list[SystemClicks] = []
     countries: list[CountryClicks]
     regions: list[RegionClicks]
     cities: list[CityClicks]
@@ -402,6 +417,7 @@ class WorkspaceResponse(BaseModel):
     role: Literal["owner", "editor", "viewer"]
     members: int
     links: int
+    weekly_report: bool = False
 
 
 class AuditItem(BaseModel):
@@ -444,7 +460,7 @@ class ApiKeyCreated(ApiKeyResponse):
     token: str
 
 
-WebhookEvent = Literal["link.created", "link.updated", "link.deleted", "click.created"]
+WebhookEvent = Literal["link.created", "link.updated", "link.deleted", "click.created", "alert.fired"]
 
 
 class WebhookCreate(BaseModel):
@@ -540,3 +556,45 @@ class DomainResponse(BaseModel):
     txt_name: str
     txt_value: str
     created_at: datetime
+
+
+class AlertCreate(BaseModel):
+    kind: Literal["clicks_over", "expiring_soon"]
+    threshold: int = Field(ge=1, le=2_147_483_647, description="Acessos (clicks_over) ou horas antes de expirar (expiring_soon)")
+    channel: Literal["email", "webhook"] = "email"
+
+
+class AlertResponse(BaseModel):
+    id: int
+    kind: str
+    threshold: int
+    channel: str
+    created_at: datetime
+    fired_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+class Preferences(BaseModel):
+    weekly_report: bool
+
+
+class AccountUpdate(BaseModel):
+    timezone: Annotated[str, StringConstraints(max_length=64)]
+
+    @field_validator("timezone")
+    @classmethod
+    def known_timezone(cls, value: str) -> str:
+        from zoneinfo import ZoneInfo
+
+        try:
+            ZoneInfo(value)
+        except (KeyError, ValueError, OSError):
+            raise ValueError("Fuso horário inválido.")
+        return value
+
+
+class CompareSeries(BaseModel):
+    code: str
+    total: int
+    by_day: list[DayClicks]

@@ -27,7 +27,7 @@ def _summaries(db: Session, user: models.User, workspace_id: int | None = None) 
         select(func.count()).select_from(models.Link).where(models.Link.workspace_id == models.Workspace.id).scalar_subquery()
     )
     query = (
-        select(models.Workspace, models.Membership.role, members, links)
+        select(models.Workspace, models.Membership.role, members, links, models.Membership.weekly_report)
         .join(models.Membership)
         .where(models.Membership.user_id == user.id)
         .order_by(models.Workspace.id)
@@ -35,8 +35,10 @@ def _summaries(db: Session, user: models.User, workspace_id: int | None = None) 
     if workspace_id is not None:
         query = query.where(models.Workspace.id == workspace_id)
     return [
-        schemas.WorkspaceResponse(id=workspace.id, name=workspace.name, role=role, members=member_count, links=link_count)
-        for workspace, role, member_count, link_count in db.execute(query)
+        schemas.WorkspaceResponse(
+            id=workspace.id, name=workspace.name, role=role, members=member_count, links=link_count, weekly_report=report
+        )
+        for workspace, role, member_count, link_count, report in db.execute(query)
     ]
 
 
@@ -502,3 +504,12 @@ def domain_allowed(domain: str, db: Session = Depends(get_db)):
     if found is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Domínio não verificado")
     return {"ok": True}
+
+
+@router.put("/{workspace_id}/preferences", response_model=schemas.WorkspaceResponse)
+def set_preferences(workspace_id: int, payload: schemas.Preferences, user: CurrentUser, db: Session = Depends(get_db)):
+    """Preferências só suas neste espaço, como o relatório semanal por e-mail."""
+    membership = get_own_membership(workspace_id, user, db)
+    membership.weekly_report = payload.weekly_report
+    db.commit()
+    return _summaries(db, user, workspace_id)[0]

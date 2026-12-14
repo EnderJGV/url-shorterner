@@ -8,6 +8,7 @@ export interface Workspace {
   role: Role
   members: number
   links: number
+  weekly_report?: boolean
 }
 
 const send = <T>(path: string, method: string, body?: object) =>
@@ -21,6 +22,8 @@ export const getWorkspaces = (signal?: AbortSignal) => request<Workspace[]>('/ap
 export const createWorkspace = (name: string) => send<Workspace>('', 'POST', { name })
 export const renameWorkspace = (id: number, name: string) => send<Workspace>(`/${id}`, 'PATCH', { name })
 export const deleteWorkspace = (id: number) => send<void>(`/${id}`, 'DELETE')
+export const setPreferences = (id: number, weekly_report: boolean) =>
+  send<Workspace>(`/${id}/preferences`, 'PUT', { weekly_report })
 
 export interface Member {
   user_id: number

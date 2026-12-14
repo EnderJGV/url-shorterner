@@ -13,6 +13,7 @@ export const routes = {
   team: '#/equipe',
   activity: '#/atividade',
   integrations: '#/integracoes',
+  compare: (codes: string[]) => `#/comparar/${codes.join(',')}`,
   invite: (token: string) => `#/convite/${token}`,
 }
 
@@ -29,7 +30,7 @@ export function parseTokenRoute(hash: string): TokenRoute | null {
   return { page, token }
 }
 
-export type Route = { page: 'dashboard' } | { page: 'team' } | { page: 'activity' } | { page: 'integrations' } | { page: 'links'; creating: boolean } | { page: 'link'; code: string }
+export type Route = { page: 'dashboard' } | { page: 'team' } | { page: 'activity' } | { page: 'integrations' } | { page: 'compare'; codes: string[] } | { page: 'links'; creating: boolean } | { page: 'link'; code: string }
 
 export function parseRoute(hash: string): Route {
   const code = /^#\/links\/([\w-]+)$/.exec(hash)?.[1]
@@ -38,6 +39,8 @@ export function parseRoute(hash: string): Route {
   if (hash === routes.team) return { page: 'team' }
   if (hash === routes.activity) return { page: 'activity' }
   if (hash === routes.integrations) return { page: 'integrations' }
+  const compare = /^#\/comparar\/?([\w,-]*)$/.exec(hash)
+  if (compare) return { page: 'compare', codes: compare[1]!.split(',').filter(Boolean) }
   if (/^#\/links\/?$/.test(hash)) return { page: 'links', creating: false }
   return { page: 'dashboard' }
 }
