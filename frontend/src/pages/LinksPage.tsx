@@ -12,6 +12,7 @@ import { QueryView } from '../components/QueryView'
 import { StatusFilter, type StatusFilterValue } from '../components/StatusFilter'
 import { useCanEdit } from '../components/WorkspaceSwitcher'
 import { routes } from '../hooks/useHashRoute'
+import { useT } from '../i18n'
 import { useRefreshLinks } from '../hooks/useRefreshLinks'
 
 type Sort = 'recent' | 'clicks'
@@ -19,6 +20,7 @@ type Sort = 'recent' | 'clicks'
 const tagNames = (links: LinkDetails[]) => [...new Set(links.flatMap((link) => link.tags))].sort()
 
 export function LinksPage({ creating: requested }: { creating: boolean }) {
+  const t = useT()
   const canEdit = useCanEdit()
   const creating = requested && canEdit
   const refresh = useRefreshLinks()
@@ -69,27 +71,27 @@ export function LinksPage({ creating: requested }: { creating: boolean }) {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{trash ? 'Lixeira' : 'Links'}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t(trash ? 'Lixeira' : 'Links')}</h1>
           <p className="text-muted mt-1 text-sm">
             {trash
               ? 'Links excluídos ficam aqui por 30 dias. Restaure ou exclua de vez.'
-              : 'Crie, organize e acompanhe todos os links da sua conta.'}
+              : t('Crie, organize e acompanhe todos os links da sua conta.')}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {trash ? (
             <button type="button" onClick={() => showTrash(false)} className="btn-quiet">
-              <ArrowLeft size={16} aria-hidden /> Voltar aos links
+              <ArrowLeft size={16} aria-hidden /> {t('Voltar aos links')}
             </button>
           ) : (
             <>
               {canEdit && (
                 <button type="button" onClick={() => setImporting(true)} className="btn-quiet">
-                  <FileUp size={16} aria-hidden /> Importar CSV
+                  <FileUp size={16} aria-hidden /> {t('Importar CSV')}
                 </button>
               )}
               <button type="button" onClick={() => showTrash(true)} className="btn-quiet">
-                <Trash2 size={16} aria-hidden /> Lixeira
+                <Trash2 size={16} aria-hidden /> {t('Lixeira')}
               </button>
             </>
           )}
@@ -161,8 +163,8 @@ export function LinksPage({ creating: requested }: { creating: boolean }) {
                       type="search"
                       value={search}
                       onChange={(event) => setSearch(event.target.value)}
-                      aria-label="Buscar links"
-                      placeholder="Buscar por código ou URL"
+                      aria-label={t('Buscar links')}
+                      placeholder={t('Buscar por código ou URL')}
                       className="field h-10 pl-9 text-sm"
                     />
                   </div>
@@ -175,7 +177,7 @@ export function LinksPage({ creating: requested }: { creating: boolean }) {
                         onChange={(event) => setTag(event.target.value)}
                         className="text-ink h-full w-full cursor-pointer appearance-none rounded-md bg-transparent pr-9 pl-9 text-sm font-medium outline-none"
                       >
-                        <option value="">Todas as tags</option>
+                        <option value="">{t('Todas as tags')}</option>
                         {tagNames(all).map((name) => (
                           <option key={name} value={name}>{name}</option>
                         ))}
@@ -191,8 +193,8 @@ export function LinksPage({ creating: requested }: { creating: boolean }) {
                       onChange={(event) => setSort(event.target.value as Sort)}
                       className="text-ink h-full w-full cursor-pointer appearance-none rounded-md bg-transparent pr-9 pl-9 text-sm font-medium outline-none"
                     >
-                      <option value="recent">Mais recentes</option>
-                      <option value="clicks">Mais acessados</option>
+                      <option value="recent">{t('Mais recentes')}</option>
+                      <option value="clicks">{t('Mais acessados')}</option>
                     </select>
                     <ChevronDown size={16} className="pointer-events-none absolute right-3" aria-hidden />
                   </label>
@@ -206,8 +208,8 @@ export function LinksPage({ creating: requested }: { creating: boolean }) {
               ) : (
                 <div className="flex flex-col items-center px-6 py-14 text-center">
                   <SearchX size={22} className="text-muted" aria-hidden />
-                  <p className="mt-3 font-semibold">Nenhum link encontrado</p>
-                  <p className="text-muted mt-1 text-sm">Mude a busca ou escolha outro status.</p>
+                  <p className="mt-3 font-semibold">{t('Nenhum link encontrado')}</p>
+                  <p className="text-muted mt-1 text-sm">{t('Mude a busca ou escolha outro status.')}</p>
                 </div>
               )}
             </section>

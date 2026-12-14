@@ -1,4 +1,5 @@
 import { API_URL } from '../config'
+import { t } from '../i18n'
 import { getWorkspaceId } from '../workspace'
 
 export interface Link {
@@ -96,7 +97,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly fields: Partial<Record<LinkField, string>> = {},
   ) {
-    super(message)
+    // As mensagens da API vêm em português: traduz se o idioma for outro
+    super(t(message))
   }
 }
 
