@@ -162,10 +162,28 @@ describe('Idioma', () => {
     expect(t('Novo link')).toBe('Novo link')
   })
 
-  it('cada chave do inglês é um texto em português com as mesmas variáveis', async () => {
+  it('traduz para o espanhol', async () => {
+    const { setLocale, t } = await import('../i18n')
+    setLocale('es')
+    expect(t('Novo link')).toBe('Nuevo enlace')
+    expect(t('Olá, {name}. Veja como estão os seus links.', { name: 'Ana' })).toBe('Hola, Ana. Así van tus enlaces.')
+    expect(t('Texto sem tradução')).toBe('Texto sem tradução')
+    expect(document.documentElement.lang).toBe('es')
+  })
+
+  it('cada chave das traduções é um texto em português com as mesmas variáveis', async () => {
     const { en } = await import('../locales/en')
-    for (const [pt, translated] of Object.entries(en)) {
-      expect(translated.match(/\{\w+\}/g) ?? []).toEqual(pt.match(/\{\w+\}/g) ?? [])
+    const { es } = await import('../locales/es')
+    for (const dictionary of [en, es]) {
+      for (const [pt, translated] of Object.entries(dictionary)) {
+        expect(translated.match(/\{\w+\}/g) ?? []).toEqual(pt.match(/\{\w+\}/g) ?? [])
+      }
     }
+  })
+
+  it('o espanhol traduz os mesmos textos que o inglês', async () => {
+    const { en } = await import('../locales/en')
+    const { es } = await import('../locales/es')
+    expect(Object.keys(es).sort()).toEqual(Object.keys(en).sort())
   })
 })

@@ -1,15 +1,19 @@
 import { useSyncExternalStore } from 'react'
 import { en } from './locales/en'
+import { es } from './locales/es'
 
 /**
  * Tradução leve: o texto em português é a própria chave. Sem tradução no dicionário, aparece o português.
  * Também traduz as mensagens de erro da API, que vêm em português.
  */
-export type Locale = 'pt-BR' | 'en'
+export type Locale = 'pt-BR' | 'en' | 'es'
 export const LOCALES: { value: Locale; label: string }[] = [
   { value: 'pt-BR', label: 'Português' },
   { value: 'en', label: 'English' },
+  { value: 'es', label: 'Español' },
 ]
+
+const DICTIONARIES: Partial<Record<Locale, Record<string, string>>> = { en, es }
 
 const KEY = 'locale'
 const listeners = new Set<() => void>()
@@ -17,11 +21,14 @@ const listeners = new Set<() => void>()
 function detect(): Locale {
   try {
     const saved = localStorage.getItem(KEY)
-    if (saved === 'pt-BR' || saved === 'en') return saved
+    if (LOCALES.some((locale) => locale.value === saved)) return saved as Locale
   } catch {
     // sem armazenamento: usa o idioma do navegador
   }
-  return navigator.language?.toLowerCase().startsWith('pt') ? 'pt-BR' : 'en'
+  const language = navigator.language?.toLowerCase() ?? ''
+  if (language.startsWith('pt')) return 'pt-BR'
+  if (language.startsWith('es')) return 'es'
+  return 'en'
 }
 
 let current: Locale = typeof navigator === 'undefined' ? 'pt-BR' : detect()
@@ -40,7 +47,7 @@ export function setLocale(locale: Locale) {
 }
 
 export function t(text: string, vars?: Record<string, string | number>): string {
-  const translated = current === 'en' ? (en[text] ?? text) : text
+  const translated = DICTIONARIES[current]?.[text] ?? text
   return vars ? translated.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? `{${name}}`)) : translated
 }
 
